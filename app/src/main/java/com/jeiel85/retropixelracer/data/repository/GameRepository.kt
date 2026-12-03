@@ -1,6 +1,7 @@
 package com.jeiel85.retropixelracer.data.repository
 
-import com.jeiel85.retropixelracer.data.dao.GameDao
+import androidx.room.withTransaction
+import com.jeiel85.retropixelracer.data.database.GameDatabase
 import com.jeiel85.retropixelracer.data.entity.UserProfile
 import com.jeiel85.retropixelracer.data.entity.DailyMission
 import com.jeiel85.retropixelracer.data.entity.TrackState
@@ -9,7 +10,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlin.random.Random
 
-class GameRepository(private val gameDao: GameDao) {
+/**
+ * 코인·업그레이드·트랙 잠금 해제·미션 보상처럼 프로필을 읽고 고쳐 쓰는 작업은 모두 [GameDatabase.withTransaction] 안에서 한다.
+ * 버튼을 연달아 누르면 viewModelScope에서 코루틴이 여러 개 겹쳐 도는데, 트랜잭션이 없으면 둘 다 옛 값을 읽어
+ * 보상이 두 번 지급되거나(미션 보상), 코인이 두 번 빠지거나(트랙 잠금 해제), 다른 쪽이 쓴 코인을 덮어써 잃는다.
+ */
+class GameRepository(private val database: GameDatabase) {
+
+    private val gameDao = database.gameDao()
 
     val userProfile: Flow<UserProfile?> = gameDao.getUserProfileFlow()
     val trackStates: Flow<List<TrackState>> = gameDao.getTrackStatesFlow()
@@ -90,24 +98,24 @@ class GameRepository(private val gameDao: GameDao) {
         gameDao.insertUserProfile(profile)
     }
 
-    suspend fun addCoins(amount: Int) {
+    suspend fun addCoins(amount: Int): Unit = database.withTransaction {
         val profile = gameDao.getUserProfile() ?: UserProfile()
         val updated = profile.copy(coins = profile.coins + amount)
         gameDao.insertUserProfile(updated)
         incrementMissionProgress("mission_coin", amount)
     }
 
-    suspend fun buyUpgrade(type: String): Boolean {
-        val profile = gameDao.getUserProfile() ?: return false
+    suspend fun buyUpgrade(type: String): Boolean = database.withTransaction {
+        val profile = gameDao.getUserProfile() ?: return@withTransaction false
         
         val level = when (type) {
             "ENGINE" -> profile.engineLevel
             "HANDLING" -> profile.handlingLevel
             "SPEED" -> profile.speedLevel
-            else -> return false
+            else -> return@withTransaction false
         }
         
-        if (level >= 10) return false // Max level 10
+        if (level >= 10) return@withTransaction false // Max level 10
         
         val cost = level * 250 // Level 1->2 costs 250, 2->3 costs 500, etc. Level 9->10 costs 2250.
         if (profile.coins >= cost) {
@@ -119,13 +127,13 @@ class GameRepository(private val gameDao: GameDao) {
             }
             gameDao.insertUserProfile(updatedProfile)
             incrementMissionProgress("mission_upgrade", 1)
-            return true
+            return@withTransaction true
         }
-        return false
+        false
     }
 
-    suspend fun unlockTrack(trackId: String, cost: Int): Boolean {
-        val profile = gameDao.getUserProfile() ?: return false
+    suspend fun unlockTrack(trackId: String, cost: Int): Boolean = database.withTransaction {
+        val profile = gameDao.getUserProfile() ?: return@withTransaction false
         if (profile.coins >= cost) {
             val track = gameDao.getTrackState(trackId)
             if (track != null && !track.unlocked) {
@@ -133,13 +141,13 @@ class GameRepository(private val gameDao: GameDao) {
                 gameDao.insertUserProfile(profile.copy(coins = profile.coins - cost))
                 // Unlock track
                 gameDao.updateTrackState(track.copy(unlocked = true))
-                return true
+                return@withTransaction true
             }
         }
-        return false
+        false
     }
 
-    suspend fun saveRaceTime(trackId: String, timeMillis: Long, carName: String) {
+    suspend fun saveRaceTime(trackId: String, timeMillis: Long, carName: String): Unit = database.withTransaction {
         // Save to leaderboard as user
         gameDao.insertLeaderboardEntry(
             LeaderboardEntry(
@@ -163,8 +171,8 @@ class GameRepository(private val gameDao: GameDao) {
         incrementMissionProgress("mission_race", 1)
     }
 
-    suspend fun checkMaxSpeedReached(speedKmph: Int) {
-        val mission = gameDao.getDailyMission("mission_speed") ?: return
+    suspend fun checkMaxSpeedReached(speedKmph: Int): Unit = database.withTransaction {
+        val mission = gameDao.getDailyMission("mission_speed") ?: return@withTransaction
         if (!mission.completed && speedKmph >= mission.target) {
             val updated = mission.copy(
                 progress = speedKmph.coerceAtMost(mission.target),
@@ -187,20 +195,20 @@ class GameRepository(private val gameDao: GameDao) {
         gameDao.updateDailyMission(updated)
     }
 
-    suspend fun claimMissionReward(missionId: String): Int {
-        val mission = gameDao.getDailyMission(missionId) ?: return 0
+    suspend fun claimMissionReward(missionId: String): Int = database.withTransaction {
+        val mission = gameDao.getDailyMission(missionId) ?: return@withTransaction 0
         if (mission.completed && !mission.claimed) {
             // Give reward coins
             addCoins(mission.rewardCoins)
             // Mark claimed
             gameDao.updateDailyMission(mission.copy(claimed = true))
-            return mission.rewardCoins
+            return@withTransaction mission.rewardCoins
         }
-        return 0
+        0
     }
 
-    suspend fun resetDailyMissionsIfNewDay(currentDateStr: String) {
-        val profile = gameDao.getUserProfile() ?: return
+    suspend fun resetDailyMissionsIfNewDay(currentDateStr: String): Unit = database.withTransaction {
+        val profile = gameDao.getUserProfile() ?: return@withTransaction
         if (profile.lastClaimedDate != currentDateStr) {
             // It's a new day! Reset daily missions
             val defaultMissions = listOf(

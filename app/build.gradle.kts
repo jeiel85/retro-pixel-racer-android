@@ -120,7 +120,11 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      signingConfig = signingConfigs.getByName("debugConfig")
+      // debug.keystore는 로컬에만 있다(git 제외). 없는 곳(CI, 새 클론)에서는 AGP 기본 디버그 키로 서명해
+      // assembleDebug가 "Keystore file not found"로 실패하지 않게 한다.
+      if (file("${rootDir}/debug.keystore").exists()) {
+        signingConfig = signingConfigs.getByName("debugConfig")
+      }
     }
   }
   compileOptions {

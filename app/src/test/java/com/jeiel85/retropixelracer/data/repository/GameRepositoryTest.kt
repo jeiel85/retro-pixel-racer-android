@@ -5,6 +5,9 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.jeiel85.retropixelracer.data.database.GameDatabase
 import com.jeiel85.retropixelracer.data.entity.UserProfile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -30,7 +33,7 @@ class GameRepositoryTest {
         db = Room.inMemoryDatabaseBuilder(context, GameDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        repository = GameRepository(db.gameDao())
+        repository = GameRepository(db)
     }
 
     @After
@@ -94,5 +97,44 @@ class GameRepositoryTest {
         // Try one more upgrade, should fail as it is capped at level 10
         val cappedSuccess = repository.buyUpgrade("ENGINE")
         assertFalse("Upgrade should fail when already at Level 10", cappedSuccess)
+    }
+
+    @Test
+    fun concurrentMissionClaimsPayRewardOnce() = runBlocking {
+        repository.initializeDefaultData()
+        val dao = db.gameDao()
+        val mission = dao.getDailyMission("mission_race")!!
+        dao.updateDailyMission(mission.copy(progress = mission.target, completed = true))
+        val coinsBefore = repository.getActiveUserProfile()!!.coins
+
+        // 보상 버튼을 연달아 누른 것처럼 두 요청이 겹쳐 돈다
+        val rewards = (1..2).map { async(Dispatchers.IO) { repository.claimMissionReward("mission_race") } }.awaitAll()
+
+        assertEquals(listOf(0, mission.rewardCoins), rewards.sorted())
+        assertEquals(coinsBefore + mission.rewardCoins, repository.getActiveUserProfile()!!.coins)
+        assertTrue(dao.getDailyMission("mission_race")!!.claimed)
+    }
+
+    @Test
+    fun concurrentTrackUnlocksChargeOnce() = runBlocking {
+        repository.initializeDefaultData()
+        val profile = repository.getActiveUserProfile()!!
+        repository.saveUserProfile(profile.copy(coins = 5000))
+
+        val results = (1..2).map { async(Dispatchers.IO) { repository.unlockTrack("track_desert", 1000) } }.awaitAll()
+
+        assertEquals(listOf(false, true), results.sorted())
+        assertEquals(4000, repository.getActiveUserProfile()!!.coins)
+        assertTrue(db.gameDao().getTrackState("track_desert")!!.unlocked)
+    }
+
+    @Test
+    fun concurrentCoinGrantsAreNotLost() = runBlocking {
+        repository.initializeDefaultData()
+        val coinsBefore = repository.getActiveUserProfile()!!.coins
+
+        (1..20).map { async(Dispatchers.IO) { repository.addCoins(10) } }.awaitAll()
+
+        assertEquals(coinsBefore + 200, repository.getActiveUserProfile()!!.coins)
     }
 }

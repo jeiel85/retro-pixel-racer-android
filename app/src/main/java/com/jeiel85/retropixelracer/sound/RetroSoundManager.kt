@@ -5,9 +5,12 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.sin
@@ -21,7 +24,7 @@ class RetroSoundManager {
     private val sampleRate = 22050
     private var isMuted = false
     private var bgmJob: Job? = null
-    private val coroutineScope = CoroutineScope(Dispatchers.Default)
+    private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val activeTrackCount = java.util.concurrent.atomic.AtomicInteger(0)
     private val MAX_ACTIVE_TRACKS = 6
 
@@ -200,13 +203,10 @@ class RetroSoundManager {
                     }
                     progressionIndex++
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
+            } catch (e: IllegalStateException) {
+                Log.w(TAG, "BGM playback failed", e)
             } finally {
-                try {
-                    engine.stop()
-                    engine.release()
-                } catch (e: Exception) {}
+                stopAndRelease(engine)
                 activeTrackCount.decrementAndGet()
             }
         }
@@ -215,6 +215,16 @@ class RetroSoundManager {
     fun stopBgm() {
         bgmJob?.cancel()
         bgmJob = null
+    }
+
+    /**
+     * 소유자(ViewModel)가 사라질 때 부른다. 진행 중인 효과음·BGM 코루틴을 모두 끊고, 각 코루틴의 finally에서
+     * AudioTrack이 해제된다. 부른 뒤에는 새 소리를 내지 않는다.
+     */
+    fun release() {
+        isMuted = true
+        stopBgm()
+        coroutineScope.cancel()
     }
 
     // Helper functions
@@ -236,12 +246,22 @@ class RetroSoundManager {
         try {
             track.play()
             track.write(pcm, 0, pcm.size)
-            track.stop()
-            track.release()
-        } catch (e: Exception) {
-            e.printStackTrace()
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "SFX playback failed", e)
         } finally {
+            // play()/write()가 실패해도 네이티브 AudioTrack을 반드시 해제한다(예전에는 실패 시 release가 건너뛰어져 새었다).
+            stopAndRelease(track)
             activeTrackCount.decrementAndGet()
+        }
+    }
+
+    private fun stopAndRelease(track: AudioTrack) {
+        try {
+            if (track.state == AudioTrack.STATE_INITIALIZED) track.stop()
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "AudioTrack.stop failed", e)
+        } finally {
+            track.release()
         }
     }
 
@@ -252,7 +272,11 @@ class RetroSoundManager {
             AudioFormat.CHANNEL_OUT_MONO,
             AudioFormat.ENCODING_PCM_16BIT
         )
-        return try {
+        if (minBufferSize <= 0) {
+            Log.w(TAG, "AudioTrack.getMinBufferSize returned $minBufferSize; sound disabled for this call")
+            return null
+        }
+        val track = try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 AudioTrack.Builder()
                     .setAudioAttributes(
@@ -282,8 +306,23 @@ class RetroSoundManager {
                     AudioTrack.MODE_STREAM
                 )
             }
-        } catch (e: Exception) {
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "AudioTrack creation failed", e)
             null
+        } catch (e: UnsupportedOperationException) {
+            Log.w(TAG, "AudioTrack creation failed", e)
+            null
+        } ?: return null
+        if (track.state != AudioTrack.STATE_INITIALIZED) {
+            // 오디오 자원이 모자라면 예외 없이 초기화 안 된 트랙이 돌아온다. 그대로 쓰면 play()가 IllegalStateException을 던진다.
+            Log.w(TAG, "AudioTrack not initialized (state=${track.state})")
+            track.release()
+            return null
         }
+        return track
+    }
+
+    private companion object {
+        const val TAG = "RetroSoundManager"
     }
 }
