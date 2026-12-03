@@ -37,6 +37,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import com.jeiel85.retropixelracer.data.entity.UserProfile
 import com.jeiel85.retropixelracer.ui.viewmodel.GameViewModel
 import kotlinx.coroutines.delay
@@ -110,6 +113,11 @@ fun GameEngineScreen(
     // Level 1-5 Handling (Steering)
     val steeringPower = 1.2f + (profile.handlingLevel - 1) * 0.2f // width of track steering per sec
 
+    // 화면이 RESUMED가 아니면(홈 버튼, 다른 앱, 화면 끔) 레이스 시계·물리·엔진음을 멈춘다.
+    // 멈추지 않으면 앱을 떠나 있는 동안에도 기록 시간이 흐르고 엔진음이 백그라운드에서 계속 난다.
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val isForeground = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+
     // Active screen focus for PC Keyboard Controls
     val focusRequester = remember { FocusRequester() }
 
@@ -135,6 +143,7 @@ fun GameEngineScreen(
     var isCrashed by remember { mutableStateOf(false) }
     var crashTime by remember { mutableStateOf(0f) } // crash cooldown Timer
     var totalCoinsCollected by remember { mutableStateOf(0) }
+    var peakSpeedKmph by remember { mutableStateOf(0f) } // 이번 레이스에서 실제로 낸 최고 속도
     var screenShakeAmount by remember { mutableStateOf(0f) }
 
     // Input States (Supports simultaneous touch/keys)
@@ -218,9 +227,9 @@ fun GameEngineScreen(
     }
 
     // Engine Humming Audio sound triggers
-    LaunchedEffect(isPlaying, gameCompleted) {
-        if (isPlaying && !gameCompleted) {
-            while (isPlaying && !gameCompleted) {
+    LaunchedEffect(isPlaying, gameCompleted, isForeground) {
+        if (isPlaying && !gameCompleted && isForeground) {
+            while (isPlaying && !gameCompleted && isForeground) {
                 val soundDensityPercent = speedKmph / maxSpeed
                 viewModel.soundManager.playEngineRevSfx(soundDensityPercent)
                 delay(120)
@@ -229,16 +238,25 @@ fun GameEngineScreen(
     }
 
     // Core Game Update Loop (Calculates delta time and frames dynamically based on settings)
-    LaunchedEffect(isPlaying, gameCompleted, countDown) {
+    LaunchedEffect(isPlaying, gameCompleted, countDown, isForeground) {
         if (!isPlaying || gameCompleted) return@LaunchedEffect
+        if (!isForeground) {
+            // 떠날 때 누르고 있던 버튼은 ACTION_UP을 못 받을 수 있으므로 놓은 것으로 본다.
+            keyLeftPressed = false
+            keyRightPressed = false
+            keyGasPressed = false
+            keyBrakePressed = false
+            return@LaunchedEffect
+        }
         
         var lastTime = System.nanoTime()
         val delayTime = if (fpsTarget == 60) 16L else if (fpsTarget == 30) 33L else 5L
         
-        while (isPlaying && !gameCompleted) {
+        while (isPlaying && !gameCompleted && isForeground) {
             val now = System.nanoTime()
-            val elapsedSec = (now - lastTime) / 1_000_000_000f
+            val elapsedSec = GamePhysics.clampFrameSeconds((now - lastTime) / 1_000_000_000f)
             lastTime = now
+            val previousPlayerDistance = progressDistance
 
             gameTimeMillis += (elapsedSec * 1000).toLong()
 
@@ -331,6 +349,7 @@ fun GameEngineScreen(
             // Translate speed kmph to distance progress (m/s)
             val speedMps = (speedKmph * 1000f) / 3600f
             progressDistance += speedMps * elapsedSec
+            if (speedKmph > peakSpeedKmph) peakSpeedKmph = speedKmph
 
             // 4. Update Opponent progress in Multiplayer mode (Rubber-banding AI)
             if (isMultiplayer) {
@@ -398,6 +417,7 @@ fun GameEngineScreen(
 
             // Update items
             roadElements.forEach { element ->
+                val previousElementDistance = element.trackDistance
                 // Make CPU cars drive along & update physics/spins
                 if (element.type != ElementType.COIN && element.type != ElementType.BARRIER) {
                     if (element.crashed) {
@@ -444,8 +464,9 @@ fun GameEngineScreen(
                 // Check collisions when player passes the element's actual distance
                 val relativeDist = element.trackDistance - playerDistance
                 
-                // If it is matching player block (within +/- 3 meters)
-                if (relativeDist in -3.0f..3.0f) {
+                // 이번 프레임 동안 플레이어 앞뒤 3 m 안을 지났는지(프레임 끝 위치만 보면 빠를 때 통과해 버린다)
+                val previousRelativeDist = previousElementDistance - previousPlayerDistance
+                if (GamePhysics.crossedHitWindow(previousRelativeDist, relativeDist)) {
                     if (element.type == ElementType.COIN && !element.collected) {
                         element.collected = true
                         totalCoinsCollected += 15
@@ -504,7 +525,7 @@ fun GameEngineScreen(
                     trackId = trackId,
                     finalTimeMillis = gameTimeMillis,
                     earnedCoins = totalCoinsCollected,
-                    maxSpeedKmph = maxSpeed.toInt(),
+                    maxSpeedKmph = peakSpeedKmph.toInt(),
                     isMultiplayerMode = isMultiplayer,
                     hasWonDuel = isWinner
                 )

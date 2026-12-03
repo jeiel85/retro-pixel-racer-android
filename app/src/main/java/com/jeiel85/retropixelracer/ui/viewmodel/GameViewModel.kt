@@ -71,7 +71,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         val database = GameDatabase.getDatabase(application)
-        repository = GameRepository(database.gameDao())
+        repository = GameRepository(database)
 
         userProfile = repository.userProfile.stateIn(
             scope = viewModelScope,
@@ -250,6 +250,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cancelMatchmaking() {
         _lobbyState.value = LobbyState.Idle
+    }
+
+    override fun onCleared() {
+        soundManager.release()
+        super.onCleared()
     }
 
     // --- Race Event Reporting ---

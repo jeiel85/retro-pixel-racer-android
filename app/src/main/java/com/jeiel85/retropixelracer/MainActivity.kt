@@ -121,20 +121,16 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // Start or resume background loop
-        try {
-            if (::gameViewModel.isInitialized && gameViewModel.gameState.value == GameState.MAIN_MENU) {
-                gameViewModel.soundManager.startBgm()
-            }
-        } catch (e: Exception) {}
+        if (::gameViewModel.isInitialized && gameViewModel.gameState.value == GameState.MAIN_MENU) {
+            gameViewModel.soundManager.startBgm()
+        }
     }
 
     override fun onPause() {
         super.onPause()
         // Cut audio threads to avoid battery drain
-        try {
-            if (::gameViewModel.isInitialized) {
-                gameViewModel.soundManager.stopBgm()
-            }
-        } catch (e: Exception) {}
+        if (::gameViewModel.isInitialized) {
+            gameViewModel.soundManager.stopBgm()
+        }
     }
 }
