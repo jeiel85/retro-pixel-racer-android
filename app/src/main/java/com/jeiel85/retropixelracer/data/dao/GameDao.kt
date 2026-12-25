@@ -63,6 +63,12 @@ interface GameDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertLeaderboardEntry(entry: LeaderboardEntry)
 
+    @Query("SELECT * FROM leaderboards WHERE isUser = 0 AND trackId = :trackId")
+    suspend fun getBotEntriesForTrack(trackId: String): List<LeaderboardEntry>
+
+    @Query("DELETE FROM leaderboards WHERE isUser = 0 AND trackId = :trackId")
+    suspend fun deleteBotEntriesForTrack(trackId: String)
+
     @Query("DELETE FROM leaderboards WHERE isUser = 1 AND trackId = :trackId")
     suspend fun deleteUserEntriesForTrack(trackId: String)
 }

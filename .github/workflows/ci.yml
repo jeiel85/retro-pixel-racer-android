@@ -1,4 +1,4 @@
-# PR·main push마다 단위 시험과 디버그 APK 빌드를 돌립니다. 서명 비밀값은 쓰지 않습니다(디버그 빌드는 AGP 기본 디버그 키).
+# PR·main push마다 단위 시험과 디버그 APK 빌드를 돌리고, 기기 시험(androidTest) 코드가 컴파일되는지 봅니다. 서명 비밀값은 쓰지 않습니다(디버그 빌드는 AGP 기본 디버그 키).
 name: CI
 
 on:
@@ -28,7 +28,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: 단위 시험·디버그 빌드
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:compileDebugAndroidTestKotlin
 
       - name: 시험 보고서
         if: failure()

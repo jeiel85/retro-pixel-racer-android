@@ -52,11 +52,7 @@ fun MultiplayerLobbyScreen(
     LaunchedEffect(lobbyState) {
         if (lobbyState is GameViewModel.LobbyState.Ready) {
             delay(1200)
-            val matchedNames = when (val state = viewModel.lobbyState.value) {
-                is GameViewModel.LobbyState.Found -> state.opponents
-                else -> listOf("AI Racer")
-            }
-            onMatchReady(matchedNames)
+            onMatchReady(lobbyState.opponents)
         }
     }
 

@@ -6,9 +6,9 @@ import com.jeiel85.retropixelracer.data.entity.UserProfile
 import com.jeiel85.retropixelracer.data.entity.DailyMission
 import com.jeiel85.retropixelracer.data.entity.TrackState
 import com.jeiel85.retropixelracer.data.entity.LeaderboardEntry
+import com.jeiel85.retropixelracer.game.BotRecords
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
-import kotlin.random.Random
 
 /**
  * 코인·업그레이드·트랙 잠금 해제·미션 보상처럼 프로필을 읽고 고쳐 쓰는 작업은 모두 [GameDatabase.withTransaction] 안에서 한다.
@@ -47,39 +47,10 @@ class GameRepository(private val database: GameDatabase) {
                 TrackState("track_space", "Cosmic Speedway", "NEON", "EXPERT", 5000, unlocked = false)
             )
             gameDao.insertTrackStates(defaultTracks)
-
-            // Populate some initial leaderboard records for a real worldwide feel!
-            val botRacerNames = listOf("RetroGamer", "NeonShifter", "ApexViper", "ChronoRider", "SpeedyGons", "PixelDon", "TurboTaro")
-            val cars = listOf("Classic RX", "Interceptor", "Neon GT", "Formula One")
-            
-            for (track in defaultTracks) {
-                var baseTime = when (track.trackId) {
-                    "track_forest" -> 55000L // 55 seconds
-                    "track_desert" -> 85000L // 1:25
-                    "track_neon" -> 115000L // 1:55
-                    "track_snow" -> 145000L // 2:25
-                    "track_volcano" -> 185000L // 3:05
-                    else -> 225000L // 3:45
-                }
-                
-                // Add 5 bot run records for each track
-                for (i in 0 until 5) {
-                    val variation = i * 4000L + Random.nextLong(1000, 3000)
-                    val botTime = baseTime + variation
-                    val botName = botRacerNames[i % botRacerNames.size]
-                    val botCar = cars[Random.nextInt(cars.size)]
-                    gameDao.insertLeaderboardEntry(
-                        LeaderboardEntry(
-                            trackId = track.trackId,
-                            playerName = botName,
-                            carName = botCar,
-                            timeMillis = botTime,
-                            isUser = false
-                        )
-                    )
-                }
-            }
         }
+
+        // 봇 기록은 처음 설치할 때뿐 아니라 매번 맞춘다(예전 버전이 넣은 느린 봇 기록을 가진 설치본도 고쳐진다).
+        syncBotLeaderboard()
 
         // 3. Initialize Daily Missions
         val existingMissions = gameDao.getDailyMissionsFlow().firstOrNull()
@@ -94,15 +65,50 @@ class GameRepository(private val database: GameDatabase) {
         }
     }
 
+    /**
+     * 트랙마다 봇 기록이 [BotRecords]가 계산한 값과 같은지 보고, 다르면 봇 기록만 바꾼다. 플레이어 기록은 건드리지 않는다.
+     */
+    private suspend fun syncBotLeaderboard() {
+        val tracks = gameDao.getTrackStatesFlow().firstOrNull().orEmpty()
+        database.withTransaction { replaceStaleBotEntries(tracks) }
+    }
+
+    private suspend fun replaceStaleBotEntries(tracks: List<TrackState>) {
+        for (track in tracks) {
+            val expected = BotRecords.forTrack(track.lengthMeters)
+            val current = gameDao.getBotEntriesForTrack(track.trackId)
+                .map { BotRecords.BotRecord(it.playerName, it.carName, it.timeMillis) }
+            if (current.sortedBy { it.timeMillis } == expected.sortedBy { it.timeMillis }) continue
+
+            gameDao.deleteBotEntriesForTrack(track.trackId)
+            for (bot in expected) {
+                gameDao.insertLeaderboardEntry(
+                    LeaderboardEntry(
+                        trackId = track.trackId,
+                        playerName = bot.playerName,
+                        carName = bot.carName,
+                        timeMillis = bot.timeMillis,
+                        isUser = false
+                    )
+                )
+            }
+        }
+    }
+
     suspend fun saveUserProfile(profile: UserProfile) {
         gameDao.insertUserProfile(profile)
     }
 
-    suspend fun addCoins(amount: Int): Unit = database.withTransaction {
+    /**
+     * @param countsForCoinMission 레이스에서 주운 코인만 "코인 모으기" 미션에 센다. 미션 보상·대전 승리 보너스는 세지 않는다.
+     */
+    suspend fun addCoins(amount: Int, countsForCoinMission: Boolean = true): Unit = database.withTransaction {
         val profile = gameDao.getUserProfile() ?: UserProfile()
         val updated = profile.copy(coins = profile.coins + amount)
         gameDao.insertUserProfile(updated)
-        incrementMissionProgress("mission_coin", amount)
+        if (countsForCoinMission) {
+            incrementMissionProgress("mission_coin", amount)
+        }
     }
 
     suspend fun buyUpgrade(type: String): Boolean = database.withTransaction {
@@ -199,7 +205,7 @@ class GameRepository(private val database: GameDatabase) {
         val mission = gameDao.getDailyMission(missionId) ?: return@withTransaction 0
         if (mission.completed && !mission.claimed) {
             // Give reward coins
-            addCoins(mission.rewardCoins)
+            addCoins(mission.rewardCoins, countsForCoinMission = false)
             // Mark claimed
             gameDao.updateDailyMission(mission.copy(claimed = true))
             return@withTransaction mission.rewardCoins

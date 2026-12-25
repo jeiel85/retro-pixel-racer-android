@@ -29,7 +29,7 @@ fun LeaderboardScreen(
     onBack: () -> Unit
 ) {
     val trackList = viewModel.trackStates.collectAsState().value
-    val selectedTrackId = viewModel.selectedTrackId.collectAsState().value
+    val selectedTrackId = viewModel.leaderboardTrackId.collectAsState().value
     val records = viewModel.currentLeaderboard.collectAsState().value
 
     Scaffold(
@@ -79,7 +79,7 @@ fun LeaderboardScreen(
                     val isSelected = selectedTrackId == track.trackId
                     Tab(
                         selected = isSelected,
-                        onClick = { viewModel.selectTrack(track.trackId) },
+                        onClick = { viewModel.selectLeaderboardTrack(track.trackId) },
                         text = {
                             Text(
                                 text = track.name.uppercase(),

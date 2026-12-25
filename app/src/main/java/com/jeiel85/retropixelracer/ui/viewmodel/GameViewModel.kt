@@ -1,6 +1,7 @@
 package com.jeiel85.retropixelracer.ui.viewmodel
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.jeiel85.retropixelracer.data.database.GameDatabase
@@ -10,6 +11,7 @@ import com.jeiel85.retropixelracer.data.entity.TrackState
 import com.jeiel85.retropixelracer.data.entity.LeaderboardEntry
 import com.jeiel85.retropixelracer.data.repository.GameRepository
 import com.jeiel85.retropixelracer.sound.RetroSoundManager
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,8 +38,24 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedTrackId = MutableStateFlow<String?>("track_forest")
     val selectedTrackId = _selectedTrackId.asStateFlow()
 
-    // Dynamic Leaderboard list for selected track
+    // 리더보드 화면에서 보고 있는 트랙. 레이스용 선택(_selectedTrackId)과 따로 둔다:
+    // 리더보드에서 잠긴 트랙의 기록을 봐도 다음 레이스 트랙이 바뀌지 않는다.
+    private val _leaderboardTrackId = MutableStateFlow<String?>("track_forest")
+    val leaderboardTrackId = _leaderboardTrackId.asStateFlow()
+
+    // Dynamic Leaderboard list for the track shown on the leaderboard screen
     val currentLeaderboard: StateFlow<List<LeaderboardEntry>>
+
+    /** 지금(또는 마지막으로) 시작한 레이스의 종류. 화면 회전 등으로 액티비티가 다시 만들어져도 유지된다. */
+    data class RaceSetup(val isMultiplayer: Boolean, val opponents: List<String>)
+
+    private val _raceSetup = MutableStateFlow(RaceSetup(isMultiplayer = false, opponents = emptyList()))
+    val raceSetup = _raceSetup.asStateFlow()
+
+    // 첫 레이스 전에 조작 안내를 한 번 보여 주기 위한 표시(기기에 저장)
+    private val prefs = application.getSharedPreferences("retro_racer_prefs", Context.MODE_PRIVATE)
+    private val _howToPlaySeen = MutableStateFlow(prefs.getBoolean(KEY_HOW_TO_PLAY_SEEN, false))
+    val howToPlaySeen = _howToPlaySeen.asStateFlow()
 
     // Active Screen Route/State
     private val _gameState = MutableStateFlow(GameState.MAIN_MENU)
@@ -66,8 +84,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         object Idle : LobbyState
         object Searching : LobbyState
         data class Found(val opponents: List<String>) : LobbyState
-        object Ready : LobbyState
+        data class Ready(val opponents: List<String>) : LobbyState
     }
+
+    private var matchmakingJob: Job? = null
 
     init {
         val database = GameDatabase.getDatabase(application)
@@ -92,7 +112,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         )
 
         @Suppress("OPT_IN_USAGE")
-        currentLeaderboard = _selectedTrackId.flatMapLatest { trackId ->
+        currentLeaderboard = _leaderboardTrackId.flatMapLatest { trackId ->
             if (trackId != null) {
                 repository.getLeaderboardEntries(trackId)
             } else {
@@ -123,14 +143,47 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _selectedTrackId.value = trackId
     }
 
+    fun selectLeaderboardTrack(trackId: String) {
+        _leaderboardTrackId.value = trackId
+    }
+
     fun setGameState(state: GameState) {
         _gameState.value = state
-        if (state == GameState.MAIN_MENU) {
-            // Restart catchy menu theme
-            soundManager.startBgm()
-        } else if (state == GameState.RACING) {
+        if (state == GameState.RACING) {
             soundManager.stopBgm() // Stops menu BGM when racing (racing uses active audio engine sound effects!)
+        } else {
+            // 메뉴 화면은 모두 같은 BGM. 이미 나오고 있으면 startBgm은 아무것도 하지 않는다.
+            soundManager.startBgm()
         }
+        if (state == GameState.MAIN_MENU || state == GameState.DAILY_MISSIONS) {
+            refreshDailyMissionsIfNewDay()
+        }
+    }
+
+    /** 앱으로 돌아왔을 때: 레이스 화면이 아니면 BGM을 다시 튼다(음소거면 startBgm이 무시한다). */
+    fun resumeMenuBgm() {
+        if (_gameState.value != GameState.RACING) {
+            soundManager.startBgm()
+        }
+    }
+
+    fun startRace(isMultiplayer: Boolean, opponents: List<String>) {
+        _raceSetup.value = RaceSetup(isMultiplayer, opponents)
+        setGameState(GameState.RACING)
+    }
+
+    fun markHowToPlaySeen() {
+        if (_howToPlaySeen.value) return
+        _howToPlaySeen.value = true
+        prefs.edit().putBoolean(KEY_HOW_TO_PLAY_SEEN, true).apply()
+    }
+
+    /**
+     * 날짜가 바뀌었으면 일일 미션을 새로 깐다. 앱을 켜 둔 채 자정을 넘겨도 갱신되도록
+     * 앱 복귀·메뉴·미션 화면 진입·레이스 종료 때마다 부른다.
+     */
+    fun refreshDailyMissionsIfNewDay() {
+        viewModelScope.launch { refreshDailyMissions() }
     }
 
     private suspend fun refreshDailyMissions() {
@@ -230,25 +283,29 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Simulated Multiplayer Matchmaking Lobby ---
     fun startMultiplayerMatchmaking() {
+        matchmakingJob?.cancel()
         _lobbyState.value = LobbyState.Searching
-        viewModelScope.launch {
+        matchmakingJob = viewModelScope.launch {
             soundManager.playCountDownBeep(false)
             // Simulated delay for network matching
             kotlinx.coroutines.delay(2000)
             
             val potentialOpponents = listOf("NeonRacer_X", "RetroSpeedy", "ViperApex", "GamerDrift", "ChronoTurbo")
-            val selectedOpponentRandom = potentialOpponents.shuffled().take(2)
+            // 레이스에 나오는 상대는 한 명이다.
+            val selectedOpponentRandom = potentialOpponents.shuffled().take(1)
             
             _lobbyState.value = LobbyState.Found(selectedOpponentRandom)
             soundManager.playCountDownBeep(false)
             
             kotlinx.coroutines.delay(1500)
-            _lobbyState.value = LobbyState.Ready
+            _lobbyState.value = LobbyState.Ready(selectedOpponentRandom)
             soundManager.playCountDownBeep(true)
         }
     }
 
     fun cancelMatchmaking() {
+        matchmakingJob?.cancel()
+        matchmakingJob = null
         _lobbyState.value = LobbyState.Idle
     }
 
@@ -260,6 +317,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     // --- Race Event Reporting ---
     fun finalizeRace(trackId: String, finalTimeMillis: Long, earnedCoins: Int, maxSpeedKmph: Int, isMultiplayerMode: Boolean, hasWonDuel: Boolean = false) {
         viewModelScope.launch {
+            // 자정을 넘겨 끝난 레이스는 새 날짜의 미션에 반영한다.
+            refreshDailyMissions()
             // Save race score & time
             val profile = userProfile.value ?: UserProfile()
             val carPrefix = when (profile.selectedCarIndex) {
@@ -271,14 +330,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             repository.saveRaceTime(trackId, finalTimeMillis, carPrefix)
 
             // Grant earned coins + bonus if won matchmaking
-            var rewardCoins = earnedCoins
+            repository.addCoins(earnedCoins)
             if (isMultiplayerMode && hasWonDuel) {
-                rewardCoins += 150 // 150 coins winner bonus
+                // 150 coins winner bonus (주운 코인이 아니므로 코인 미션에는 세지 않는다)
+                repository.addCoins(150, countsForCoinMission = false)
             }
-            repository.addCoins(rewardCoins)
 
             // Submit max speed checks to missions
             repository.checkMaxSpeedReached(maxSpeedKmph)
         }
+    }
+
+    private companion object {
+        const val KEY_HOW_TO_PLAY_SEEN = "how_to_play_seen"
     }
 }

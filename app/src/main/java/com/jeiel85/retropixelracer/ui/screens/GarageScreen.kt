@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -207,7 +209,9 @@ fun GarageScreen(
 
             // Upgrades Options
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()), // 작은 화면에서 업그레이드 항목이 잘리지 않게
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // ENGINE ACCEL UPGRADE
