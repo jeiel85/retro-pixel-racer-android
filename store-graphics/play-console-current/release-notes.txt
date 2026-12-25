@@ -1,11 +1,17 @@
 <ko-KR>
-- 화면 GO 페달과 방향 버튼의 터치 반응을 안정화했습니다.
-- 모바일에서 페달을 누르고 있는 동안 가속/조향 상태가 더 확실하게 유지됩니다.
-- 터치가 취소되거나 화면을 벗어날 때 입력 상태가 자연스럽게 정리되도록 개선했습니다.
+- 앱 아이콘을 새로 그렸습니다.
+- 버튼을 빠르게 여러 번 누르면 미션 보상이 두 번 지급되거나 트랙 잠금 해제 코인이 두 번 빠지던 문제를 고쳤습니다.
+- 일시 정지나 화면 끊김 뒤에 장애물과 코인을 그대로 통과하던 문제를 고쳤습니다.
+- 앱이 백그라운드에 있는 동안에는 레이스 시간과 엔진음이 멈춥니다.
+- 최고 속도 미션을 차량의 이론상 최고 속도가 아니라 실제로 낸 최고 속도로 판정합니다.
+- 효과음 재생 뒤 오디오 자원이 해제되지 않던 문제를 고쳤습니다.
 </ko-KR>
 
 <en-US>
-- Stabilized touch response for the on-screen GO pedal and steering buttons.
-- Acceleration and steering now stay active more reliably while you hold a mobile control.
-- Input state now clears cleanly when a touch is canceled or leaves the control area.
+- New app icon.
+- Fixed mission rewards being granted twice and track unlock coins being charged twice when a button was tapped repeatedly.
+- Fixed the car passing through obstacles and coins after a pause or a dropped frame.
+- The race timer and engine sound now stop while the app is in the background.
+- The top-speed mission now counts the speed you actually reached, not the car's theoretical top speed.
+- Fixed audio resources not being released after sound effects played.
 </en-US>
