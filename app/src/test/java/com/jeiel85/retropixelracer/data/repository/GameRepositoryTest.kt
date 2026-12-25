@@ -137,4 +137,94 @@ class GameRepositoryTest {
 
         assertEquals(coinsBefore + 200, repository.getActiveUserProfile()!!.coins)
     }
+
+    // --- 일일 미션 날짜 넘김 ---
+
+    @Test
+    fun dailyMissionsResetWhenTheDateChanges() = runBlocking {
+        repository.initializeDefaultData()
+        repository.resetDailyMissionsIfNewDay("2026-12-25")
+        repository.saveRaceTime("track_forest", 40_000L, "Classic Red")
+        repository.saveRaceTime("track_forest", 41_000L, "Classic Red")
+        val dao = db.gameDao()
+        assertTrue(dao.getDailyMission("mission_race")!!.completed)
+        repository.claimMissionReward("mission_race")
+
+        // 앱을 켜 둔 채 자정이 지나 다시 확인하는 경우
+        repository.resetDailyMissionsIfNewDay("2026-12-26")
+
+        val race = dao.getDailyMission("mission_race")!!
+        assertEquals(0, race.progress)
+        assertFalse(race.completed)
+        assertFalse(race.claimed)
+        assertEquals("2026-12-26", repository.getActiveUserProfile()!!.lastClaimedDate)
+    }
+
+    @Test
+    fun dailyMissionsKeepProgressOnTheSameDay() = runBlocking {
+        repository.initializeDefaultData()
+        repository.resetDailyMissionsIfNewDay("2026-12-25")
+        repository.saveRaceTime("track_forest", 40_000L, "Classic Red")
+
+        // 같은 날 여러 번 불러도(앱 복귀, 화면 진입) 진행도는 그대로
+        repository.resetDailyMissionsIfNewDay("2026-12-25")
+        repository.resetDailyMissionsIfNewDay("2026-12-25")
+
+        assertEquals(1, db.gameDao().getDailyMission("mission_race")!!.progress)
+    }
+
+    @Test
+    fun onlyCollectedCoinsCountTowardTheCoinMission() = runBlocking {
+        repository.initializeDefaultData()
+        val dao = db.gameDao()
+
+        repository.addCoins(45)
+        assertEquals(45, dao.getDailyMission("mission_coin")!!.progress)
+
+        // 대전 승리 보너스와 미션 보상은 지갑에는 들어가지만 미션 진행도에는 세지 않는다.
+        repository.addCoins(150, countsForCoinMission = false)
+        val race = dao.getDailyMission("mission_race")!!
+        dao.updateDailyMission(race.copy(progress = race.target, completed = true))
+        assertEquals(race.rewardCoins, repository.claimMissionReward("mission_race"))
+
+        assertEquals(45, dao.getDailyMission("mission_coin")!!.progress)
+    }
+
+    // --- 리더보드 봇 기록 ---
+
+    @Test
+    fun botRecordsFollowTrackLengthAndCarTuning() = runBlocking {
+        repository.initializeDefaultData()
+        for (track in repository.trackStates.first()) {
+            val bots = repository.getLeaderboardEntries(track.trackId).first().filter { !it.isUser }
+            assertEquals(
+                com.jeiel85.retropixelracer.game.BotRecords.forTrack(track.lengthMeters).map { it.playerName to it.timeMillis },
+                bots.map { it.playerName to it.timeMillis }
+            )
+        }
+    }
+
+    @Test
+    fun staleBotRecordsAreReplacedAndUserRecordsKept() = runBlocking {
+        repository.initializeDefaultData()
+        val dao = db.gameDao()
+        // 예전 버전이 넣어 둔 느린 봇 기록과 플레이어 기록이 있는 설치본
+        dao.deleteBotEntriesForTrack("track_forest")
+        dao.insertLeaderboardEntry(
+            com.jeiel85.retropixelracer.data.entity.LeaderboardEntry(
+                trackId = "track_forest", playerName = "RetroGamer", carName = "Classic RX", timeMillis = 57_000L
+            )
+        )
+        repository.saveRaceTime("track_forest", 33_000L, "Classic Red")
+
+        repository.initializeDefaultData()
+        repository.initializeDefaultData() // 여러 번 켜도 봇이 늘어나지 않는다
+
+        val entries = repository.getLeaderboardEntries("track_forest").first()
+        assertEquals(listOf(33_000L), entries.filter { it.isUser }.map { it.timeMillis })
+        assertEquals(
+            com.jeiel85.retropixelracer.game.BotRecords.forTrack(1200).map { it.timeMillis },
+            entries.filter { !it.isUser }.map { it.timeMillis }
+        )
+    }
 }
