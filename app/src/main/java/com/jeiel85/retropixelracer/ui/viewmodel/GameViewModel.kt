@@ -169,9 +169,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startRace(isMultiplayer: Boolean, opponents: List<String>) {
         _raceSetup.value = RaceSetup(isMultiplayer, opponents)
-        if (isMultiplayer) {
-            _lobbyState.value = LobbyState.Idle
-        }
         setGameState(GameState.RACING)
     }
 
