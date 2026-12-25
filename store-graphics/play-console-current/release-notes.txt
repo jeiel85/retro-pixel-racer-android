@@ -1,17 +1,21 @@
 <ko-KR>
-- 앱 아이콘을 새로 그렸습니다.
-- 버튼을 빠르게 여러 번 누르면 미션 보상이 두 번 지급되거나 트랙 잠금 해제 코인이 두 번 빠지던 문제를 고쳤습니다.
-- 일시 정지나 화면 끊김 뒤에 장애물과 코인을 그대로 통과하던 문제를 고쳤습니다.
-- 앱이 백그라운드에 있는 동안에는 레이스 시간과 엔진음이 멈춥니다.
-- 최고 속도 미션을 차량의 이론상 최고 속도가 아니라 실제로 낸 최고 속도로 판정합니다.
-- 효과음 재생 뒤 오디오 자원이 해제되지 않던 문제를 고쳤습니다.
+- 대전 모드가 시작하자마자 상대와 부딪히고 상대가 사라지던 문제를 고쳤습니다.
+- 코인은 이제 그 위를 지나가야 먹습니다. 장애물·코인 판정을 화면에 보이는 위치와 맞췄습니다.
+- 레이스 중 일시정지(계속·다시 시작·나가기)와 결과 화면의 다시 달리기를 넣었습니다. 뒤로 가기는 앱을 끄지 않고 메뉴로 돌아갑니다.
+- 첫 레이스 전에 조작 안내를 보여 줍니다.
+- 매칭된 상대 이름이 레이스에 그대로 나옵니다.
+- 리더보드 봇 기록을 실제로 낼 수 있는 기록에 맞췄습니다.
+- 일일 미션이 자정이 지나면 바로 갱신됩니다.
+- 화면을 세로로 고정했습니다. W·A·S·D 키로도 조작할 수 있습니다.
 </ko-KR>
 
 <en-US>
-- New app icon.
-- Fixed mission rewards being granted twice and track unlock coins being charged twice when a button was tapped repeatedly.
-- Fixed the car passing through obstacles and coins after a pause or a dropped frame.
-- The race timer and engine sound now stop while the app is in the background.
-- The top-speed mission now counts the speed you actually reached, not the car's theoretical top speed.
-- Fixed audio resources not being released after sound effects played.
+- Fixed duel mode crashing into the rival at the start and the rival disappearing.
+- Coins must now be driven over, and hits match what you see on screen.
+- Added pause (resume, restart, quit) and Race Again on the result screen. Back returns to the menu.
+- Controls are explained before your first race.
+- The matched opponent's name shows in the race.
+- Leaderboard bot times are now realistic.
+- Daily missions refresh right after midnight.
+- Portrait lock; W/A/S/D keys work.
 </en-US>
