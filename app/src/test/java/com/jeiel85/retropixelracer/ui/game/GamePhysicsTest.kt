@@ -42,4 +42,92 @@ class GamePhysicsTest {
         assertFalse(GamePhysics.crossedHitWindow(20f, 10f))
         assertFalse(GamePhysics.crossedHitWindow(-4f, -10f))
     }
+
+    // --- 화면 투영 ---
+
+    @Test
+    fun elementAtPlayerDistanceIsDrawnAtPlayerCarHeight() {
+        // 판정이 나는 순간(상대 거리 0)에 물체가 플레이어 차 높이에 보여야 한다.
+        val depth = GamePhysics.depthPercent(0f)!!
+        assertEquals(GamePhysics.PLAYER_CAR_Y, GamePhysics.screenYFraction(depth), 0.001f)
+    }
+
+    @Test
+    fun depthPercent_hidesElementsOutOfView() {
+        assertEquals(null, GamePhysics.depthPercent(GamePhysics.VIEW_DISTANCE_METERS))
+        assertEquals(null, GamePhysics.depthPercent(-GamePhysics.PLAYER_VIEW_OFFSET_METERS - 1f))
+        // 방금 지나친 물체는 차 아래쪽에 아직 보인다.
+        val justPassed = GamePhysics.depthPercent(-10f)!!
+        assertTrue(GamePhysics.screenYFraction(justPassed) > GamePhysics.PLAYER_CAR_Y)
+    }
+
+    // --- 코인 ---
+
+    @Test
+    fun coinIsCollectedOnlyWhenDrivenOver() {
+        // 가운데(playerX 0)로 달리면 가운데 코인은 먹고, 도로 가장자리 코인은 지나쳐도 먹지 않는다.
+        assertTrue(GamePhysics.collectsCoin(5f, -2f, playerX = 0f, coinRoadX = 0f))
+        assertFalse(GamePhysics.collectsCoin(5f, -2f, playerX = 0f, coinRoadX = 0.7f))
+        assertFalse(GamePhysics.collectsCoin(5f, -2f, playerX = 0f, coinRoadX = -0.7f))
+    }
+
+    @Test
+    fun coinAheadIsNotCollectedEvenInSameLane() {
+        assertFalse(GamePhysics.collectsCoin(40f, 30f, playerX = 0f, coinRoadX = 0f))
+    }
+
+    @Test
+    fun coinAtRoadEdgeIsReachableBySteering() {
+        // 코인은 roadX ±0.7 안에 놓인다. 도로 끝(playerX 1.0)까지 조향하면 먹을 수 있어야 한다.
+        assertTrue(GamePhysics.collectsCoin(5f, -2f, playerX = 1.0f, coinRoadX = 0.7f))
+        assertTrue(GamePhysics.collectsCoin(5f, -2f, playerX = -1.0f, coinRoadX = -0.7f))
+    }
+
+    // --- 충돌 ---
+
+    @Test
+    fun obstacleHitNeedsBothDistanceAndLane() {
+        assertTrue(GamePhysics.hitsObstacle(5f, -2f, playerX = 0f, elementRoadX = 0.1f))
+        assertFalse(GamePhysics.hitsObstacle(5f, -2f, playerX = 0f, elementRoadX = 0.5f))
+        assertFalse(GamePhysics.hitsObstacle(60f, 50f, playerX = 0f, elementRoadX = 0f))
+    }
+
+    @Test
+    fun lateralHitUsesWhatThePlayerSees() {
+        // 차는 화면 가운데에 있고 도로가 밀린다: playerX 1.0일 때 차는 roadX 0.7 위치에 보인다.
+        assertEquals(0.7f, GamePhysics.playerRoadX(1.0f), 0.0001f)
+        assertTrue(GamePhysics.hitsObstacle(1f, -1f, playerX = 1.0f, elementRoadX = 0.7f))
+        assertFalse(GamePhysics.hitsObstacle(1f, -1f, playerX = 1.0f, elementRoadX = 0.2f))
+    }
+
+    // --- 대전 상대 ---
+
+    @Test
+    fun rivalDoesNotCrashIntoPlayerOnTheStartLine() {
+        // 출발선: 둘 다 거리 0, 플레이어는 가운데, 상대는 출발 차선. 첫 프레임에 충돌이 나면 안 된다.
+        assertFalse(
+            GamePhysics.hitsObstacle(
+                previousRelative = 0f,
+                currentRelative = 0.5f,
+                playerX = 0f,
+                elementRoadX = GamePhysics.RIVAL_START_LANE
+            )
+        )
+    }
+
+    @Test
+    fun rivalInSameLaneStillCollides() {
+        assertTrue(GamePhysics.hitsObstacle(4f, 2f, playerX = 0f, elementRoadX = 0f))
+    }
+
+    @Test
+    fun rivalRecoversInLaneAwayFromPlayer() {
+        for (playerX in listOf(-1.3f, -0.5f, 0f, 0.5f, 1.3f)) {
+            val lane = GamePhysics.rivalRecoveryLane(playerX)
+            assertFalse(
+                "playerX=$playerX 에서 복귀 차선 $lane 이 다시 부딪힘",
+                GamePhysics.hitsObstacle(0f, 0f, playerX, lane)
+            )
+        }
+    }
 }

@@ -2,10 +2,12 @@ package com.jeiel85.retropixelracer.ui.game
 
 import android.view.MotionEvent
 import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -26,6 +28,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
@@ -41,6 +44,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import com.jeiel85.retropixelracer.data.entity.UserProfile
+import com.jeiel85.retropixelracer.game.CarTuning
 import com.jeiel85.retropixelracer.ui.viewmodel.GameViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -52,13 +56,14 @@ import kotlin.random.Random
 data class RoadElement(
     val id: Int,
     var trackDistance: Float, // distance along track (0 to trackLength)
-    val roadX: Float,         // horizontal offset (-1.0 to 1.0)
+    var roadX: Float,         // horizontal offset (-1.0 to 1.0)
     val type: ElementType,
     var collected: Boolean = false,
     var crashed: Boolean = false,
     val speedKmph: Float = 0f, // only for CPU cars
     var currentRoadX: Float = roadX, // mutable for CPU steering
-    var spinAngle: Float = 0f
+    var spinAngle: Float = 0f,
+    var crashTimer: Float = 0f // 대전 상대가 충돌 뒤 다시 달리기까지 남은 시간(초)
 )
 
 enum class ElementType {
@@ -80,7 +85,6 @@ data class GameParticle(
     val size: Float
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GameEngineScreen(
     viewModel: GameViewModel,
@@ -88,6 +92,32 @@ fun GameEngineScreen(
     trackId: String,
     isMultiplayer: Boolean,
     opponents: List<String>,
+    onBack: () -> Unit
+) {
+    // "다시 달리기"는 시도 번호를 올려 레이스 상태(remember) 전체를 새로 만든다.
+    var attempt by remember { mutableIntStateOf(0) }
+    key(attempt) {
+        RaceSession(
+            viewModel = viewModel,
+            profile = profile,
+            trackId = trackId,
+            isMultiplayer = isMultiplayer,
+            opponents = opponents,
+            onRestart = { attempt++ },
+            onBack = onBack
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RaceSession(
+    viewModel: GameViewModel,
+    profile: UserProfile,
+    trackId: String,
+    isMultiplayer: Boolean,
+    opponents: List<String>,
+    onRestart: () -> Unit,
     onBack: () -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -105,13 +135,10 @@ fun GameEngineScreen(
 
     // Physics parameters based on Upgrades
     // Level 1-5 Engine (Speed)
-    val baseMaxSpeed = 160f // km/h
-    val maxSpeed = baseMaxSpeed + (profile.speedLevel - 1) * 20f
-    // Level 1-5 Accelerator
-    val kAcceleration = 35f + (profile.engineLevel - 1) * 10f // km/h per second
+    val maxSpeed = CarTuning.maxSpeedKmph(profile.speedLevel) // km/h
+    val kAcceleration = CarTuning.accelerationKmphPerSec(profile.engineLevel) // km/h per second
     val kDeacceleration = 50f
-    // Level 1-5 Handling (Steering)
-    val steeringPower = 1.2f + (profile.handlingLevel - 1) * 0.2f // width of track steering per sec
+    val steeringPower = CarTuning.steeringPower(profile.handlingLevel) // width of track steering per sec
 
     // 화면이 RESUMED가 아니면(홈 버튼, 다른 앱, 화면 끔) 레이스 시계·물리·엔진음을 멈춘다.
     // 멈추지 않으면 앱을 떠나 있는 동안에도 기록 시간이 흐르고 엔진음이 백그라운드에서 계속 난다.
@@ -140,6 +167,11 @@ fun GameEngineScreen(
 
     var countDown by remember { mutableStateOf(4) } // 3, 2, 1, GO, RUN
     var gameCompleted by remember { mutableStateOf(false) }
+    var duelWon by remember { mutableStateOf(false) }
+    // 일시정지(뒤로 가기·일시정지 버튼·앱을 떠났다 돌아옴)와 조작 안내. 둘 중 하나라도 떠 있으면 레이스가 멈춘다.
+    var isPaused by remember { mutableStateOf(false) }
+    var showHowTo by remember { mutableStateOf(!viewModel.howToPlaySeen.value) }
+    val isHalted = isPaused || showHowTo
     var isCrashed by remember { mutableStateOf(false) }
     var crashTime by remember { mutableStateOf(0f) } // crash cooldown Timer
     var totalCoinsCollected by remember { mutableStateOf(0) }
@@ -204,8 +236,9 @@ fun GameEngineScreen(
             roadElements.add(
                 RoadElement(
                     id = 9999,
-                    trackDistance = 100f,
-                    roadX = 0.4f,
+                    // rivalDistance와 같은 출발선, 플레이어(가운데)와 겹치지 않는 옆 차선
+                    trackDistance = 0f,
+                    roadX = GamePhysics.RIVAL_START_LANE,
                     type = ElementType.RIVAL_CAR,
                     speedKmph = rivalSpeedState
                 )
@@ -218,6 +251,7 @@ fun GameEngineScreen(
         focusRequester.requestFocus()
         while (countDown > 1) {
             delay(1000)
+            if (isPaused || showHowTo) continue
             countDown--
             viewModel.soundManager.playCountDownBeep(highPitch = (countDown == 1))
         }
@@ -227,9 +261,9 @@ fun GameEngineScreen(
     }
 
     // Engine Humming Audio sound triggers
-    LaunchedEffect(isPlaying, gameCompleted, isForeground) {
-        if (isPlaying && !gameCompleted && isForeground) {
-            while (isPlaying && !gameCompleted && isForeground) {
+    LaunchedEffect(isPlaying, gameCompleted, isForeground, isHalted) {
+        if (isPlaying && !gameCompleted && isForeground && !isHalted) {
+            while (isPlaying && !gameCompleted && isForeground && !isHalted) {
                 val soundDensityPercent = speedKmph / maxSpeed
                 viewModel.soundManager.playEngineRevSfx(soundDensityPercent)
                 delay(120)
@@ -238,9 +272,14 @@ fun GameEngineScreen(
     }
 
     // Core Game Update Loop (Calculates delta time and frames dynamically based on settings)
-    LaunchedEffect(isPlaying, gameCompleted, countDown, isForeground) {
+    // 앱을 떠나면 일시정지로 바꿔, 돌아왔을 때 곧바로 달리지 않고 "계속"을 눌러야 이어진다.
+    LaunchedEffect(isForeground) {
+        if (!isForeground && !gameCompleted) isPaused = true
+    }
+
+    LaunchedEffect(isPlaying, gameCompleted, countDown, isForeground, isHalted) {
         if (!isPlaying || gameCompleted) return@LaunchedEffect
-        if (!isForeground) {
+        if (!isForeground || isHalted) {
             // 떠날 때 누르고 있던 버튼은 ACTION_UP을 못 받을 수 있으므로 놓은 것으로 본다.
             keyLeftPressed = false
             keyRightPressed = false
@@ -252,7 +291,7 @@ fun GameEngineScreen(
         var lastTime = System.nanoTime()
         val delayTime = if (fpsTarget == 60) 16L else if (fpsTarget == 30) 33L else 5L
         
-        while (isPlaying && !gameCompleted && isForeground) {
+        while (isPlaying && !gameCompleted && isForeground && !isHalted) {
             val now = System.nanoTime()
             val elapsedSec = GamePhysics.clampFrameSeconds((now - lastTime) / 1_000_000_000f)
             lastTime = now
@@ -279,7 +318,7 @@ fun GameEngineScreen(
                 val rivalElement = roadElements.firstOrNull { it.type == ElementType.RIVAL_CAR }
                 if (rivalElement != null) {
                     val distDiff = rivalElement.trackDistance - progressDistance
-                    if (distDiff in 0.1f..40.0f && Math.abs(playerX - rivalElement.currentRoadX) < 0.35f) {
+                    if (distDiff in 0.1f..40.0f && GamePhysics.isLateralHit(playerX, rivalElement.currentRoadX, GamePhysics.DRAFT_HALF_WIDTH)) {
                         draftActive = true
                     }
                 }
@@ -420,30 +459,41 @@ fun GameEngineScreen(
                 val previousElementDistance = element.trackDistance
                 // Make CPU cars drive along & update physics/spins
                 if (element.type != ElementType.COIN && element.type != ElementType.BARRIER) {
-                    if (element.crashed) {
+                    if (element.type == ElementType.RIVAL_CAR) {
+                        // 상대 차는 충돌 중에도 rivalDistance(순위·결과 판정에 쓰는 값)를 따라간다.
+                        element.trackDistance = rivalDistance
+                        if (element.crashed) {
+                            element.spinAngle += 720f * elapsedSec
+                            element.crashTimer -= elapsedSec
+                            if (element.crashTimer <= 0f) {
+                                element.crashed = false
+                                element.spinAngle = 0f
+                                element.roadX = GamePhysics.rivalRecoveryLane(playerX)
+                                element.currentRoadX = element.roadX
+                            }
+                        }
+                    } else if (element.crashed) {
                         element.spinAngle += 720f * elapsedSec
                         element.currentRoadX += (if (element.roadX >= 0) 2.2f else -2.2f) * elapsedSec
                     } else {
-                        // Constant slow CPU driving progress
-                        if (element.type == ElementType.RIVAL_CAR) {
-                            element.trackDistance = rivalDistance
-                        } else {
-                            val cpuSpeedMps = (element.speedKmph * 1000f) / 3600f
-                            element.trackDistance += cpuSpeedMps * elapsedSec
-                        }
-                        
+                        val cpuSpeedMps = (element.speedKmph * 1000f) / 3600f
+                        element.trackDistance += cpuSpeedMps * elapsedSec
+                    }
+
+                    if (!element.crashed) {
                         // Steer back and forth randomly, OR actively dodge/pass the player!
                         val distToPlayer = element.trackDistance - progressDistance
-                        if (distToPlayer in 0.1f..35.0f && Math.abs(playerX - element.currentRoadX) < 0.35f) {
+                        if (distToPlayer in 0.1f..35.0f && GamePhysics.isLateralHit(playerX, element.currentRoadX, GamePhysics.DRAFT_HALF_WIDTH)) {
                             // Player is blocking the CPU/Rival! Actively brake and steer left or right to pass!
-                            element.currentRoadX = (element.currentRoadX + (if (playerX >= 0) -0.5f else 0.5f) * elapsedSec * 3f).coerceIn(-0.8f, 0.8f)
+                            element.currentRoadX = (element.currentRoadX + (if (GamePhysics.playerRoadX(playerX) >= element.currentRoadX) -0.5f else 0.5f) * elapsedSec * 3f).coerceIn(-0.8f, 0.8f)
                             
                             // Braking sparks visual effect
-                            if (Math.random() < 0.1) {
+                            val sparkDepth = GamePhysics.depthPercent(distToPlayer)
+                            if (sparkDepth != null && Math.random() < 0.1) {
                                 particles.add(
                                     GameParticle(
                                         x = element.currentRoadX * 0.3f + 0.5f + (Math.random().toFloat() - 0.5f) * 0.02f,
-                                        y = 0.5f + (element.trackDistance - progressDistance) / 350f * 0.32f,
+                                        y = GamePhysics.screenYFraction(sparkDepth),
                                         vx = (Math.random().toFloat() - 0.5f) * 0.05f,
                                         vy = -0.02f,
                                         color = Color.Red.copy(alpha = 0.8f),
@@ -466,37 +516,43 @@ fun GameEngineScreen(
                 
                 // 이번 프레임 동안 플레이어 앞뒤 3 m 안을 지났는지(프레임 끝 위치만 보면 빠를 때 통과해 버린다)
                 val previousRelativeDist = previousElementDistance - previousPlayerDistance
-                if (GamePhysics.crossedHitWindow(previousRelativeDist, relativeDist)) {
-                    if (element.type == ElementType.COIN && !element.collected) {
+                if (element.type == ElementType.COIN) {
+                    // 코인은 그 위를 지나가야 먹는다(좌우 위치 확인).
+                    if (!element.collected &&
+                        GamePhysics.collectsCoin(previousRelativeDist, relativeDist, playerX, element.currentRoadX)
+                    ) {
                         element.collected = true
                         totalCoinsCollected += 15
                         viewModel.soundManager.playCoinSfx()
-                    } else if (element.type != ElementType.COIN && !element.crashed) {
-                        // Crash checks! Check if horizontally close
-                        val isHorizonHit = Math.abs(playerX - element.currentRoadX) < 0.45f
-                        if (isHorizonHit) {
-                            element.crashed = true
-                            isCrashed = true
-                            crashTime = 1.5f // seconds slow penalty
-                            speedKmph = 20f   // slows down instantly
-                            if (screenShakeOn) screenShakeAmount = 10f // stronger shake
-                            viewModel.soundManager.playCrashSfx()
-                            
-                            // Explosion shockwave and 40 metallic sparks flying downwards/backwards
-                            for (p in 0..40) {
-                                val sparkColor = if (p % 3 == 0) Color(0xFFFF5722) else if (p % 3 == 1) Color(0xFFFFD54F) else Color.White
-                                particles.add(
-                                    GameParticle(
-                                        x = playerX * 0.3f + 0.5f + (Math.random().toFloat() - 0.5f) * 0.05f,
-                                        y = 0.8f,
-                                        vx = (Math.random().toFloat() - 0.5f) * 0.5f,
-                                        vy = 0.15f + Math.random().toFloat() * 0.35f, // downwards
-                                        color = sparkColor,
-                                        life = 1.0f,
-                                        size = 6f + Math.random().toFloat() * 8f
-                                    )
+                    }
+                } else if (!element.crashed) {
+                    if (GamePhysics.hitsObstacle(previousRelativeDist, relativeDist, playerX, element.currentRoadX)) {
+                        element.crashed = true
+                        if (element.type == ElementType.RIVAL_CAR) {
+                            // 상대도 같이 느려졌다가 잠시 뒤 다시 달린다.
+                            element.crashTimer = 1.5f
+                            rivalSpeedState = 40f
+                        }
+                        isCrashed = true
+                        crashTime = 1.5f // seconds slow penalty
+                        speedKmph = 20f   // slows down instantly
+                        if (screenShakeOn) screenShakeAmount = 10f // stronger shake
+                        viewModel.soundManager.playCrashSfx()
+                        
+                        // Explosion shockwave and 40 metallic sparks flying downwards/backwards
+                        for (p in 0..40) {
+                            val sparkColor = if (p % 3 == 0) Color(0xFFFF5722) else if (p % 3 == 1) Color(0xFFFFD54F) else Color.White
+                            particles.add(
+                                GameParticle(
+                                    x = playerX * 0.3f + 0.5f + (Math.random().toFloat() - 0.5f) * 0.05f,
+                                    y = 0.8f,
+                                    vx = (Math.random().toFloat() - 0.5f) * 0.5f,
+                                    vy = 0.15f + Math.random().toFloat() * 0.35f, // downwards
+                                    color = sparkColor,
+                                    life = 1.0f,
+                                    size = 6f + Math.random().toFloat() * 8f
                                 )
-                            }
+                            )
                         }
                     }
                 }
@@ -506,8 +562,9 @@ fun GameEngineScreen(
             val iterator = particles.iterator()
             while (iterator.hasNext()) {
                 val p = iterator.next()
-                p.x += p.vx
-                p.y += p.vy
+                // 속도는 초당 화면 비율. 프레임 수(FPS 설정)에 상관없이 같은 거리를 움직인다.
+                p.x += p.vx * elapsedSec
+                p.y += p.vy * elapsedSec
                 p.life -= elapsedSec * 2f // decays
                 if (p.life <= 0f) {
                     iterator.remove()
@@ -521,6 +578,7 @@ fun GameEngineScreen(
                 
                 // Finalize report to DB
                 val isWinner = !isMultiplayer || !rivalFinished
+                duelWon = isMultiplayer && isWinner
                 viewModel.finalizeRace(
                     trackId = trackId,
                     finalTimeMillis = gameTimeMillis,
@@ -534,6 +592,18 @@ fun GameEngineScreen(
             }
 
             delay(delayTime)
+        }
+    }
+
+    // 뒤로 가기: 레이스 중에는 일시정지를 여닫고, 끝난 뒤에는 메뉴로 돌아간다(앱이 꺼지지 않게).
+    BackHandler {
+        when {
+            gameCompleted -> onBack()
+            showHowTo -> {
+                viewModel.markHowToPlaySeen()
+                showHowTo = false
+            }
+            else -> isPaused = !isPaused
         }
     }
 
@@ -554,46 +624,20 @@ fun GameEngineScreen(
             .focusRequester(focusRequester)
             .focusable()
             .onKeyEvent { event ->
-                // Support keys for Keyboard PC Compatibility (Up, Left, Right, Brake etc.)
-                var handled = false
-                if (event.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
-                    when (event.key) {
-                        androidx.compose.ui.input.key.Key.DirectionLeft -> {
-                            keyLeftPressed = true; handled = true
-                        }
-                        androidx.compose.ui.input.key.Key.DirectionRight -> {
-                            keyRightPressed = true; handled = true
-                        }
-                        androidx.compose.ui.input.key.Key.DirectionUp -> {
-                            keyGasPressed = true; handled = true
-                        }
-                        androidx.compose.ui.input.key.Key.Spacebar -> {
-                            keyGasPressed = true; handled = true
-                        }
-                        androidx.compose.ui.input.key.Key.DirectionDown -> {
-                            keyBrakePressed = true; handled = true
-                        }
-                    }
-                } else if (event.nativeKeyEvent.action == KeyEvent.ACTION_UP) {
-                    when (event.key) {
-                        androidx.compose.ui.input.key.Key.DirectionLeft -> {
-                            keyLeftPressed = false; handled = true
-                        }
-                        androidx.compose.ui.input.key.Key.DirectionRight -> {
-                            keyRightPressed = false; handled = true
-                        }
-                        androidx.compose.ui.input.key.Key.DirectionUp -> {
-                            keyGasPressed = false; handled = true
-                        }
-                        androidx.compose.ui.input.key.Key.Spacebar -> {
-                            keyGasPressed = false; handled = true
-                        }
-                        androidx.compose.ui.input.key.Key.DirectionDown -> {
-                            keyBrakePressed = false; handled = true
-                        }
-                    }
+                // 키보드: 방향키 또는 W/A/S/D, Space는 가속
+                val pressed = when (event.nativeKeyEvent.action) {
+                    KeyEvent.ACTION_DOWN -> true
+                    KeyEvent.ACTION_UP -> false
+                    else -> return@onKeyEvent false
                 }
-                handled
+                when (event.key) {
+                    Key.DirectionLeft, Key.A -> keyLeftPressed = pressed
+                    Key.DirectionRight, Key.D -> keyRightPressed = pressed
+                    Key.DirectionUp, Key.W, Key.Spacebar -> keyGasPressed = pressed
+                    Key.DirectionDown, Key.S -> keyBrakePressed = pressed
+                    else -> return@onKeyEvent false
+                }
+                true
             }
     ) {
         // High Performance Canvas Rendering
@@ -669,6 +713,24 @@ fun GameEngineScreen(
                         color = Color.White,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+
+                // 일시정지 버튼
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                        .clickable(enabled = !gameCompleted) { isPaused = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "II",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Black,
                         fontFamily = FontFamily.Monospace
                     )
                 }
@@ -793,7 +855,7 @@ fun GameEngineScreen(
             ) {
                 // BRAKE
                 OnScreenGameControl(
-                    label = "STOP\n(S)",
+                    label = "STOP",
                     modifier = Modifier.size(64.dp, 68.dp),
                     containerColor = Color(0xFFC62828).copy(alpha = 0.85f),
                     shape = RoundedCornerShape(8.dp),
@@ -804,7 +866,7 @@ fun GameEngineScreen(
 
                 // ACCEL GAS
                 OnScreenGameControl(
-                    label = "GO!\n(W)",
+                    label = "GO!",
                     modifier = Modifier.size(76.dp, 68.dp),
                     containerColor = Color(0xFF2E7D32).copy(alpha = 0.85f),
                     shape = RoundedCornerShape(12.dp),
@@ -995,7 +1057,7 @@ fun GameEngineScreen(
                             }
 
                             if (isMultiplayer) {
-                                val userWinner = progressDistance >= rivalDistance
+                                val userWinner = duelWon
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
@@ -1015,19 +1077,170 @@ fun GameEngineScreen(
                         Divider(color = Color.DarkGray)
 
                         Button(
+                            onClick = onRestart,
+                            shape = RoundedCornerShape(4.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.Green),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("RACE AGAIN", color = Color.Black, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                        }
+
+                        OutlinedButton(
                             onClick = {
                                 isPlaying = false
-                                viewModel.setGameState(GameViewModel.GameState.MAIN_MENU)
                                 onBack()
                             },
                             shape = RoundedCornerShape(4.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.Green)
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("BACK TO MENU", color = Color.Black, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                            Text("BACK TO MENU", color = Color.White, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                         }
                     }
                 }
             }
+        }
+
+        if (isPaused && !showHowTo && !gameCompleted) {
+            PauseOverlay(
+                onResume = {
+                    isPaused = false
+                    focusRequester.requestFocus()
+                },
+                onRestart = onRestart,
+                onHowTo = { showHowTo = true },
+                onExit = {
+                    isPlaying = false
+                    onBack()
+                }
+            )
+        }
+
+        if (showHowTo && !gameCompleted) {
+            HowToPlayOverlay(
+                onDismiss = {
+                    viewModel.markHowToPlaySeen()
+                    showHowTo = false
+                    focusRequester.requestFocus()
+                }
+            )
+        }
+    }
+}
+
+// 아래 조작 버튼으로 터치가 새지 않게 화면 전체를 덮는 반투명 판
+@Composable
+private fun OverlayScrim(content: @Composable ColumnScope.() -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.85f))
+            .pointerInput(Unit) { detectTapGestures { } },
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            shape = RoundedCornerShape(8.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E24)),
+            modifier = Modifier
+                .fillMaxWidth(0.85f)
+                .padding(16.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = content
+            )
+        }
+    }
+}
+
+@Composable
+private fun PauseOverlay(
+    onResume: () -> Unit,
+    onRestart: () -> Unit,
+    onHowTo: () -> Unit,
+    onExit: () -> Unit
+) {
+    OverlayScrim {
+        Text(
+            text = "PAUSED",
+            color = Color.Yellow,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace
+        )
+        Button(
+            onClick = onResume,
+            shape = RoundedCornerShape(4.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color.Green),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("RESUME", color = Color.Black, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+        }
+        OutlinedButton(onClick = onRestart, shape = RoundedCornerShape(4.dp), modifier = Modifier.fillMaxWidth()) {
+            Text("RESTART RACE", color = Color.White, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+        }
+        OutlinedButton(onClick = onHowTo, shape = RoundedCornerShape(4.dp), modifier = Modifier.fillMaxWidth()) {
+            Text("HOW TO PLAY", color = Color.White, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+        }
+        OutlinedButton(onClick = onExit, shape = RoundedCornerShape(4.dp), modifier = Modifier.fillMaxWidth()) {
+            Text("QUIT TO MENU", color = Color.Red, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+        }
+        Text(
+            text = "Coins from this run are kept only if you finish.",
+            color = Color.Gray,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun HowToPlayOverlay(onDismiss: () -> Unit) {
+    OverlayScrim {
+        Text(
+            text = "HOW TO PLAY",
+            color = Color.Yellow,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace
+        )
+        val lines = listOf(
+            "GO!" to "Hold to accelerate.",
+            "STOP" to "Hold to brake.",
+            "◀ ▶" to "Steer left and right.",
+            "COINS" to "Drive over them to collect.",
+            "CRASH" to "Barriers and cars slow you down.",
+            "GRASS" to "Leaving the road slows you down.",
+            "II" to "Pause (or press Back).",
+            "KEYS" to "Arrows or W A S D, Space = GO."
+        )
+        lines.forEach { (label, text) ->
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Text(
+                    text = label,
+                    color = Color.Cyan,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.width(64.dp)
+                )
+                Text(
+                    text = text,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+        Button(
+            onClick = onDismiss,
+            shape = RoundedCornerShape(4.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color.Green),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("GOT IT", color = Color.Black, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
         }
     }
 }
@@ -1051,7 +1264,7 @@ private fun DrawScope.drawGameRoad(
     val canvasHeight = size.height
 
     // Horizon coordinates (y-axis center point of pseudo-3D)
-    val horizonY = canvasHeight * 0.45f
+    val horizonY = canvasHeight * GamePhysics.HORIZON_Y
     val roadWidthHorizon = canvasWidth * 0.08f
     val roadWidthBottom = canvasWidth * 0.85f
 
@@ -1210,9 +1423,9 @@ private fun DrawScope.drawGameRoad(
     // 4. Draw Spawned Items on Road (Coins, Barriers, CPU/Opponent cars)
     roadElements.forEach { element ->
         val relDist = element.trackDistance - progressDistance
-        // Draw details within view distance (0 to 350 meters ahead)
-        if (relDist in 0f..350f) {
-            val normPercent = (350f - relDist) / 350f // 0 to 1 scaling
+        // 같은 거리의 물체가 플레이어 차 높이에 오도록 투영한다(판정 시점과 화면이 맞게). 지나친 물체는 차 아래로 흘러 나간다.
+        val normPercent = GamePhysics.depthPercent(relDist)
+        if (normPercent != null) {
             val scaleY = normPercent * normPercent
             
             val py = horizonY + scaleY * (canvasHeight - horizonY)
@@ -1282,7 +1495,7 @@ private fun DrawScope.drawGameRoad(
 
     // 6. Draw Player's Main Car (Fixed at the bottom center of the viewport)
     val userCarX = canvasWidth * 0.5f
-    val userCarY = canvasHeight * 0.82f
+    val userCarY = canvasHeight * GamePhysics.PLAYER_CAR_Y
     val playerCarScale = 3.6f
 
     // Draw beautiful slipstream neon-blue wind streams if drafting is active!

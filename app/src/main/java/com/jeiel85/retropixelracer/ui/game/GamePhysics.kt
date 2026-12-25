@@ -1,5 +1,8 @@
 package com.jeiel85.retropixelracer.ui.game
 
+import kotlin.math.abs
+import kotlin.math.sqrt
+
 /**
  * 게임 루프의 시간·충돌 계산 중 Compose 상태와 무관한 순수 계산. JVM 단위 테스트로 검증한다.
  */
@@ -13,6 +16,42 @@ internal object GamePhysics {
 
     /** 충돌·코인 판정 거리(앞뒤 각각, m). */
     const val HIT_HALF_WINDOW_METERS = 3f
+
+    // --- 화면 투영 (그리기와 판정이 같은 값을 쓴다) ---
+
+    /** 지평선의 화면 세로 위치(0=위, 1=아래). */
+    const val HORIZON_Y = 0.45f
+
+    /** 플레이어 차가 그려지는 화면 세로 위치. */
+    const val PLAYER_CAR_Y = 0.82f
+
+    /** 도로 위 물체가 보이는 거리 범위(m). */
+    const val VIEW_DISTANCE_METERS = 350f
+
+    /** 플레이어가 좌우로 움직일 때 도로가 반대로 밀리는 비율(도로 폭 대비). */
+    private const val ROAD_CAMERA_SHIFT = 0.35f
+
+    /** 도로 위 물체의 roadX 1.0이 차지하는 폭(도로 폭 대비). */
+    private const val ROAD_ELEMENT_SPREAD = 0.5f
+
+    /**
+     * 플레이어와 같은 거리에 있는 물체가 플레이어 차 높이에 그려지게 하는 보정 거리(m).
+     * 이 보정이 없으면 물체가 화면에서 차와 겹친 뒤 한참 더 내려가 화면 맨 아래에 닿을 때에야 판정이 난다.
+     */
+    val PLAYER_VIEW_OFFSET_METERS: Float =
+        VIEW_DISTANCE_METERS * (1f - sqrt((PLAYER_CAR_Y - HORIZON_Y) / (1f - HORIZON_Y)))
+
+    /** 장애물·차량과 부딪히는 좌우 거리(도로 좌표). */
+    const val CRASH_HALF_WIDTH = 0.3f
+
+    /** 코인을 먹는 좌우 거리(도로 좌표). 충돌보다 조금 넉넉하다. */
+    const val COIN_HALF_WIDTH = 0.35f
+
+    /** 슬립스트림이 걸리는 좌우 거리(도로 좌표). */
+    const val DRAFT_HALF_WIDTH = 0.35f
+
+    /** 대전 상대가 출발하는 차선. 가운데에서 출발하는 플레이어와 겹치지 않는다. */
+    const val RIVAL_START_LANE = 0.6f
 
     fun clampFrameSeconds(elapsedSec: Float): Float {
         if (elapsedSec.isNaN() || elapsedSec <= 0f) return 0f
@@ -32,4 +71,40 @@ internal object GamePhysics {
         val high = maxOf(previousRelative, currentRelative)
         return high >= -halfWindow && low <= halfWindow
     }
+
+    /**
+     * 상대 거리(요소 - 플레이어, m)를 화면 깊이 비율로 바꾼다. 0 = 지평선, 1 = 화면 맨 아래.
+     * 보이는 범위 밖이면 null.
+     */
+    fun depthPercent(relativeMeters: Float): Float? {
+        val viewMeters = relativeMeters + PLAYER_VIEW_OFFSET_METERS
+        if (viewMeters < 0f || viewMeters > VIEW_DISTANCE_METERS) return null
+        return (VIEW_DISTANCE_METERS - viewMeters) / VIEW_DISTANCE_METERS
+    }
+
+    /** 깊이 비율의 화면 세로 위치(0=위, 1=아래). */
+    fun screenYFraction(depthPercent: Float): Float =
+        HORIZON_Y + depthPercent * depthPercent * (1f - HORIZON_Y)
+
+    /**
+     * 조향 값(playerX)을 도로 위 물체와 같은 좌표(roadX)로 바꾼다.
+     * 차는 화면 가운데에 고정되고 도로가 밀리는데, 밀리는 비율과 물체가 퍼지는 비율이 달라서 둘을 그대로 비교하면
+     * 화면에서 겹쳐 보이지 않는 물체와 판정이 난다.
+     */
+    fun playerRoadX(playerX: Float): Float = playerX * (ROAD_CAMERA_SHIFT / ROAD_ELEMENT_SPREAD)
+
+    fun isLateralHit(playerX: Float, elementRoadX: Float, halfWidth: Float): Boolean =
+        abs(playerRoadX(playerX) - elementRoadX) < halfWidth
+
+    /** 이번 프레임에 장애물·차량과 부딪혔는지. 거리와 좌우 위치가 모두 겹쳐야 한다. */
+    fun hitsObstacle(previousRelative: Float, currentRelative: Float, playerX: Float, elementRoadX: Float): Boolean =
+        crossedHitWindow(previousRelative, currentRelative) && isLateralHit(playerX, elementRoadX, CRASH_HALF_WIDTH)
+
+    /** 이번 프레임에 코인을 먹었는지. 코인 위를 지나가야 한다. */
+    fun collectsCoin(previousRelative: Float, currentRelative: Float, playerX: Float, coinRoadX: Float): Boolean =
+        crossedHitWindow(previousRelative, currentRelative) && isLateralHit(playerX, coinRoadX, COIN_HALF_WIDTH)
+
+    /** 충돌한 대전 상대가 다시 달리기 시작할 차선. 플레이어 반대쪽이라 곧바로 다시 부딪히지 않는다. */
+    fun rivalRecoveryLane(playerX: Float): Float =
+        if (playerRoadX(playerX) >= 0f) -RIVAL_START_LANE else RIVAL_START_LANE
 }

@@ -2,6 +2,7 @@ package com.jeiel85.retropixelracer
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
@@ -13,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.ViewModelProvider
 import com.jeiel85.retropixelracer.ui.screens.*
+import com.jeiel85.retropixelracer.game.RaceRules
 import com.jeiel85.retropixelracer.ui.game.GameEngineScreen
 import com.jeiel85.retropixelracer.ui.theme.MyApplicationTheme
 import com.jeiel85.retropixelracer.ui.viewmodel.GameViewModel
@@ -31,9 +33,14 @@ class MainActivity : ComponentActivity() {
                 val activeState by gameViewModel.gameState.collectAsState()
                 val profile = gameViewModel.userProfile.collectAsState().value
 
-                // Active Session Settings
-                var isMultiplayerSession by remember { mutableStateOf(false) }
-                var matchedOpponents by remember { mutableStateOf(listOf<String>()) }
+                // 솔로/대전 여부와 상대 이름은 ViewModel에 둔다(액티비티가 다시 만들어져도 대전이 솔로로 바뀌지 않게).
+                val raceSetup by gameViewModel.raceSetup.collectAsState()
+
+                // 메뉴의 하위 화면에서 뒤로 가기는 앱 종료가 아니라 메인 메뉴로. 레이스 화면은 자체 처리(일시정지).
+                BackHandler(enabled = activeState != GameState.MAIN_MENU && activeState != GameState.RACING) {
+                    if (activeState == GameState.LOBBY) gameViewModel.cancelMatchmaking()
+                    gameViewModel.setGameState(GameState.MAIN_MENU)
+                }
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize()
@@ -57,12 +64,11 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                             GameState.TRACK_SELECTION -> {
-                                isMultiplayerSession = false
                                 TrackSelectionScreen(
                                     viewModel = gameViewModel,
                                     onBack = { gameViewModel.setGameState(GameState.MAIN_MENU) },
                                     onTrackSelected = {
-                                        gameViewModel.setGameState(GameState.RACING)
+                                        gameViewModel.startRace(isMultiplayer = false, opponents = emptyList())
                                     }
                                 )
                             }
@@ -79,15 +85,13 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                             GameState.LOBBY -> {
-                                isMultiplayerSession = true
                                 if (profile != null) {
                                     MultiplayerLobbyScreen(
                                         viewModel = gameViewModel,
                                         profile = profile,
                                         onBack = { gameViewModel.setGameState(GameState.MAIN_MENU) },
                                         onMatchReady = { opponents ->
-                                            matchedOpponents = opponents
-                                            gameViewModel.setGameState(GameState.RACING)
+                                            gameViewModel.startRace(isMultiplayer = true, opponents = opponents)
                                         }
                                     )
                                 }
@@ -100,13 +104,16 @@ class MainActivity : ComponentActivity() {
                             }
                             GameState.RACING -> {
                                 if (profile != null) {
-                                    val selectedTrack = gameViewModel.selectedTrackId.collectAsState().value ?: "track_forest"
+                                    val selectedTrackId = gameViewModel.selectedTrackId.collectAsState().value
+                                    val tracks = gameViewModel.trackStates.collectAsState().value
+                                    // 잠긴 트랙이 골라져 있으면 기본 트랙으로(대전은 트랙 선택 화면을 거치지 않는다)
+                                    val selectedTrack = RaceRules.resolveRaceTrackId(selectedTrackId, tracks)
                                     GameEngineScreen(
                                         viewModel = gameViewModel,
                                         profile = profile,
                                         trackId = selectedTrack,
-                                        isMultiplayer = isMultiplayerSession,
-                                        opponents = matchedOpponents,
+                                        isMultiplayer = raceSetup.isMultiplayer,
+                                        opponents = raceSetup.opponents,
                                         onBack = { gameViewModel.setGameState(GameState.MAIN_MENU) }
                                     )
                                 }
@@ -120,9 +127,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Start or resume background loop
-        if (::gameViewModel.isInitialized && gameViewModel.gameState.value == GameState.MAIN_MENU) {
-            gameViewModel.soundManager.startBgm()
+        if (::gameViewModel.isInitialized) {
+            // 레이스가 아닌 모든 화면에서 BGM을 다시 튼다(차고·설정에서 앱을 다녀와도 조용해지지 않게).
+            gameViewModel.resumeMenuBgm()
+            // 앱을 켜 둔 채 날짜가 바뀌었으면 일일 미션을 새로 깐다.
+            gameViewModel.refreshDailyMissionsIfNewDay()
         }
     }
 
