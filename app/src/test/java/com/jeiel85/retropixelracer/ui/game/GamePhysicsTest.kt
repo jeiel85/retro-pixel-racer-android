@@ -61,6 +61,16 @@ class GamePhysicsTest {
         assertTrue(GamePhysics.screenYFraction(justPassed) > GamePhysics.PLAYER_CAR_Y)
     }
 
+    @Test
+    fun elementBesidePlayerIsDrawnAtPlayerCarScale() {
+        for (width in SCREEN_WIDTHS) {
+            val beside = GamePhysics.elementScale(GamePhysics.depthPercent(0f)!!, width)
+            assertEquals(GamePhysics.playerCarScale(width), beside, 0.001f)
+            // 멀리 있는 물체는 더 작게 보인다.
+            assertTrue(GamePhysics.elementScale(GamePhysics.depthPercent(100f)!!, width) < beside)
+        }
+    }
+
     // --- 코인 ---
 
     @Test
@@ -90,6 +100,20 @@ class GamePhysicsTest {
         assertTrue(GamePhysics.hitsObstacle(5f, -2f, playerX = 0f, elementRoadX = 0.1f))
         assertFalse(GamePhysics.hitsObstacle(5f, -2f, playerX = 0f, elementRoadX = 0.5f))
         assertFalse(GamePhysics.hitsObstacle(60f, 50f, playerX = 0f, elementRoadX = 0f))
+    }
+
+    @Test
+    fun carsCollideWhenTheirSpritesTouchOnAnyScreenWidth() {
+        val depth = GamePhysics.depthPercent(0f)!!
+        for (width in SCREEN_WIDTHS) {
+            val roadWidth = width *
+                (GamePhysics.ROAD_WIDTH_HORIZON + depth * (GamePhysics.ROAD_WIDTH_BOTTOM - GamePhysics.ROAD_WIDTH_HORIZON))
+            val carWidth = GamePhysics.CAR_SPRITE_WIDTH * GamePhysics.playerCarScale(width)
+            // 두 차의 옆면이 딱 맞닿는 도로 좌표 간격
+            val touching = carWidth / (roadWidth * GamePhysics.ROAD_ELEMENT_SPREAD)
+            assertTrue("폭 $width: 겹친 차가 안 부딪힘", GamePhysics.hitsObstacle(1f, -1f, 0f, touching * 0.99f))
+            assertFalse("폭 $width: 떨어진 차와 부딪힘", GamePhysics.hitsObstacle(1f, -1f, 0f, touching * 1.25f))
+        }
     }
 
     @Test
@@ -129,5 +153,9 @@ class GamePhysicsTest {
                 GamePhysics.hitsObstacle(0f, 0f, playerX, lane)
             )
         }
+    }
+
+    private companion object {
+        val SCREEN_WIDTHS = listOf(480f, 720f, 1080f, 1280f, 1440f)
     }
 }

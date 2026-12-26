@@ -1265,8 +1265,8 @@ private fun DrawScope.drawGameRoad(
 
     // Horizon coordinates (y-axis center point of pseudo-3D)
     val horizonY = canvasHeight * GamePhysics.HORIZON_Y
-    val roadWidthHorizon = canvasWidth * 0.08f
-    val roadWidthBottom = canvasWidth * 0.85f
+    val roadWidthHorizon = canvasWidth * GamePhysics.ROAD_WIDTH_HORIZON
+    val roadWidthBottom = canvasWidth * GamePhysics.ROAD_WIDTH_BOTTOM
 
     // 1. Draw sky/horizon backgrounds (Desert, Neo Cyber, forest green, Snow white)
     val skyColor = when (theme) {
@@ -1434,8 +1434,8 @@ private fun DrawScope.drawGameRoad(
             val pcx = canvasWidth * 0.5f - playerX * pw * 0.35f + curveOffset
 
             // Calculate exact projected x location on screens
-            val px = pcx + element.currentRoadX * pw * 0.5f
-            val scale = scaleY * 2.2f // perspective scaling (gets larger as it approaches)
+            val px = pcx + element.currentRoadX * pw * GamePhysics.ROAD_ELEMENT_SPREAD
+            val scale = GamePhysics.elementScale(normPercent, canvasWidth) // 가까울수록 커지고, 나란히 서면 플레이어 차와 같은 크기
 
             if (element.type == ElementType.COIN && !element.collected) {
                 drawPixelCoin(px, py, scale)
@@ -1496,7 +1496,7 @@ private fun DrawScope.drawGameRoad(
     // 6. Draw Player's Main Car (Fixed at the bottom center of the viewport)
     val userCarX = canvasWidth * 0.5f
     val userCarY = canvasHeight * GamePhysics.PLAYER_CAR_Y
-    val playerCarScale = 3.6f
+    val playerCarScale = GamePhysics.playerCarScale(canvasWidth)
 
     // Draw beautiful slipstream neon-blue wind streams if drafting is active!
     if (isDrafting) {
@@ -1638,7 +1638,7 @@ private fun DrawScope.drawPixelCarSprite(
 ) {
     if (scale < 0.1f) return
     
-    val bodyW = 22f * scale
+    val bodyW = GamePhysics.CAR_SPRITE_WIDTH * scale
     val bodyH = 34f * scale
 
     // 1. Draw 4 Pixel Wheels (Chunky Black Blocks)
