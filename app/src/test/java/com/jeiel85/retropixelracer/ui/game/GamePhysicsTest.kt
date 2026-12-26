@@ -63,10 +63,12 @@ class GamePhysicsTest {
 
     @Test
     fun elementBesidePlayerIsDrawnAtPlayerCarScale() {
-        val beside = GamePhysics.elementScale(GamePhysics.depthPercent(0f)!!)
-        assertEquals(GamePhysics.PLAYER_CAR_SCALE, beside, 0.001f)
-        // 멀리 있는 물체는 더 작게 보인다.
-        assertTrue(GamePhysics.elementScale(GamePhysics.depthPercent(100f)!!) < beside)
+        for (width in SCREEN_WIDTHS) {
+            val beside = GamePhysics.elementScale(GamePhysics.depthPercent(0f)!!, width)
+            assertEquals(GamePhysics.playerCarScale(width), beside, 0.001f)
+            // 멀리 있는 물체는 더 작게 보인다.
+            assertTrue(GamePhysics.elementScale(GamePhysics.depthPercent(100f)!!, width) < beside)
+        }
     }
 
     // --- 코인 ---
@@ -101,11 +103,17 @@ class GamePhysicsTest {
     }
 
     @Test
-    fun carsWithVisibleGapDoNotCollide() {
-        // 폭 1080 px 화면: 차 그림 폭 22 x 3.6 = 79 px, 나란한 거리에서 roadX 1.0 = 약 384 px.
-        // 중심 간격 0.28(약 108 px)이면 차 사이에 틈이 보이므로 부딪히지 않아야 하고, 0.18(약 69 px)이면 겹친다.
-        assertFalse(GamePhysics.hitsObstacle(1f, -1f, playerX = 0f, elementRoadX = 0.28f))
-        assertTrue(GamePhysics.hitsObstacle(1f, -1f, playerX = 0f, elementRoadX = 0.18f))
+    fun carsCollideWhenTheirSpritesTouchOnAnyScreenWidth() {
+        val depth = GamePhysics.depthPercent(0f)!!
+        for (width in SCREEN_WIDTHS) {
+            val roadWidth = width *
+                (GamePhysics.ROAD_WIDTH_HORIZON + depth * (GamePhysics.ROAD_WIDTH_BOTTOM - GamePhysics.ROAD_WIDTH_HORIZON))
+            val carWidth = GamePhysics.CAR_SPRITE_WIDTH * GamePhysics.playerCarScale(width)
+            // 두 차의 옆면이 딱 맞닿는 도로 좌표 간격
+            val touching = carWidth / (roadWidth * GamePhysics.ROAD_ELEMENT_SPREAD)
+            assertTrue("폭 $width: 겹친 차가 안 부딪힘", GamePhysics.hitsObstacle(1f, -1f, 0f, touching * 0.99f))
+            assertFalse("폭 $width: 떨어진 차와 부딪힘", GamePhysics.hitsObstacle(1f, -1f, 0f, touching * 1.25f))
+        }
     }
 
     @Test
@@ -145,5 +153,9 @@ class GamePhysicsTest {
                 GamePhysics.hitsObstacle(0f, 0f, playerX, lane)
             )
         }
+    }
+
+    private companion object {
+        val SCREEN_WIDTHS = listOf(480f, 720f, 1080f, 1280f, 1440f)
     }
 }
