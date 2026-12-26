@@ -41,8 +41,14 @@ internal object GamePhysics {
     val PLAYER_VIEW_OFFSET_METERS: Float =
         VIEW_DISTANCE_METERS * (1f - sqrt((PLAYER_CAR_Y - HORIZON_Y) / (1f - HORIZON_Y)))
 
-    /** 장애물·차량과 부딪히는 좌우 거리(도로 좌표). */
-    const val CRASH_HALF_WIDTH = 0.3f
+    /** 플레이어 차를 그리는 배율. */
+    const val PLAYER_CAR_SCALE = 3.6f
+
+    /**
+     * 장애물·차량과 부딪히는 좌우 거리(도로 좌표). 같은 거리에서 두 차의 그림이 맞닿는 간격과 비슷하다.
+     * 이보다 넓으면 화면에서 떨어져 있는 차와 부딪힌다.
+     */
+    const val CRASH_HALF_WIDTH = 0.22f
 
     /** 코인을 먹는 좌우 거리(도로 좌표). 충돌보다 조금 넉넉하다. */
     const val COIN_HALF_WIDTH = 0.35f
@@ -85,6 +91,15 @@ internal object GamePhysics {
     /** 깊이 비율의 화면 세로 위치(0=위, 1=아래). */
     fun screenYFraction(depthPercent: Float): Float =
         HORIZON_Y + depthPercent * depthPercent * (1f - HORIZON_Y)
+
+    /**
+     * 도로 위 물체를 그리는 배율. 플레이어와 같은 거리에서 플레이어 차와 같은 배율이 된다.
+     * 배율이 다르면 옆에 나란히 선 상대 차가 훨씬 작게 보여 판정 폭과 그림이 어긋난다.
+     */
+    fun elementScale(depthPercent: Float): Float {
+        val playerDepthSquared = (PLAYER_CAR_Y - HORIZON_Y) / (1f - HORIZON_Y)
+        return PLAYER_CAR_SCALE * depthPercent * depthPercent / playerDepthSquared
+    }
 
     /**
      * 조향 값(playerX)을 도로 위 물체와 같은 좌표(roadX)로 바꾼다.

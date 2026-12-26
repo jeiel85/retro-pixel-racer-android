@@ -1435,7 +1435,7 @@ private fun DrawScope.drawGameRoad(
 
             // Calculate exact projected x location on screens
             val px = pcx + element.currentRoadX * pw * 0.5f
-            val scale = scaleY * 2.2f // perspective scaling (gets larger as it approaches)
+            val scale = GamePhysics.elementScale(normPercent) // 가까울수록 커지고, 나란히 서면 플레이어 차와 같은 크기
 
             if (element.type == ElementType.COIN && !element.collected) {
                 drawPixelCoin(px, py, scale)
@@ -1496,7 +1496,7 @@ private fun DrawScope.drawGameRoad(
     // 6. Draw Player's Main Car (Fixed at the bottom center of the viewport)
     val userCarX = canvasWidth * 0.5f
     val userCarY = canvasHeight * GamePhysics.PLAYER_CAR_Y
-    val playerCarScale = 3.6f
+    val playerCarScale = GamePhysics.PLAYER_CAR_SCALE
 
     // Draw beautiful slipstream neon-blue wind streams if drafting is active!
     if (isDrafting) {

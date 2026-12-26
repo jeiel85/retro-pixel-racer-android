@@ -61,6 +61,14 @@ class GamePhysicsTest {
         assertTrue(GamePhysics.screenYFraction(justPassed) > GamePhysics.PLAYER_CAR_Y)
     }
 
+    @Test
+    fun elementBesidePlayerIsDrawnAtPlayerCarScale() {
+        val beside = GamePhysics.elementScale(GamePhysics.depthPercent(0f)!!)
+        assertEquals(GamePhysics.PLAYER_CAR_SCALE, beside, 0.001f)
+        // 멀리 있는 물체는 더 작게 보인다.
+        assertTrue(GamePhysics.elementScale(GamePhysics.depthPercent(100f)!!) < beside)
+    }
+
     // --- 코인 ---
 
     @Test
@@ -90,6 +98,14 @@ class GamePhysicsTest {
         assertTrue(GamePhysics.hitsObstacle(5f, -2f, playerX = 0f, elementRoadX = 0.1f))
         assertFalse(GamePhysics.hitsObstacle(5f, -2f, playerX = 0f, elementRoadX = 0.5f))
         assertFalse(GamePhysics.hitsObstacle(60f, 50f, playerX = 0f, elementRoadX = 0f))
+    }
+
+    @Test
+    fun carsWithVisibleGapDoNotCollide() {
+        // 폭 1080 px 화면: 차 그림 폭 22 x 3.6 = 79 px, 나란한 거리에서 roadX 1.0 = 약 384 px.
+        // 중심 간격 0.28(약 108 px)이면 차 사이에 틈이 보이므로 부딪히지 않아야 하고, 0.18(약 69 px)이면 겹친다.
+        assertFalse(GamePhysics.hitsObstacle(1f, -1f, playerX = 0f, elementRoadX = 0.28f))
+        assertTrue(GamePhysics.hitsObstacle(1f, -1f, playerX = 0f, elementRoadX = 0.18f))
     }
 
     @Test
