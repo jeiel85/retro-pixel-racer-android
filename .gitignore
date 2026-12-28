@@ -19,3 +19,6 @@ debug.keystore
 my-upload-key.jks
 .build-outputs/
 .keystore/
+build/
+.gradle/
+__pycache__/
