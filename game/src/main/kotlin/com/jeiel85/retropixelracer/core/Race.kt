@@ -81,16 +81,17 @@ class Race(val course: Course, val ride: Ride, tune: Tune, seed: Int) {
     fun has(p: Part) = parts[p.ordinal]
     private val cruise = Rules.CRUISE + ride.cruise + tune.engine * .55f
     private val chargeRate = ride.charge * (1 + tune.intake * .05f)
-    private val side = 8.6f * ride.side * (1 + tune.tires * .035f) * (.55f + .45f * course.grip)
+    private val turns = 8.6f * ride.side * (1 + tune.tires * .035f) * (.55f + .45f * course.grip)
+    private val side get() = turns * (1 + .16f * has(Part.TIRES))
     private val boost = ride.boost * (1 + tune.turbo * .035f)
     private val wide = if (ride.shape == Shape.TRUCK) Rules.TRUCK_WIDE else Rules.WIDE
     private val long = if (ride.shape == Shape.TRUCK) 6f else Rules.LONG
 
     init { ride.first?.let { parts[it.ordinal]++ }; left = sectorTime(); bumper = has(Part.BUMPER) > 0 }
 
-    val last get() = sector >= Rules.CUTS.size
-    val cut get() = if (last) 1 else Rules.CUTS[sector]
-    private fun sectorTime() = (if (sector >= Rules.CUTS.size) Rules.LAST else Rules.SECTOR) + has(Part.CLOCK) * 2.5f
+    val last get() = sector >= course.cuts.size
+    val cut get() = if (last) 1 else course.cuts[sector]
+    private fun sectorTime() = (if (sector >= course.cuts.size) Rules.LAST else Rules.SECTOR) + has(Part.CLOCK) * 2.5f
     val towRange get() = Rules.TOW_RANGE * (1 + .35f * has(Part.INTAKE)) * (if (tow?.shape == Shape.TRUCK) 1.5f else 1f)
     val towWide get() = Rules.TOW_WIDE * (1 + .3f * has(Part.MAGNET))
     val hot get() = heat > 0f

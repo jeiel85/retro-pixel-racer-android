@@ -46,6 +46,8 @@ object Rules {
     const val BODY = 3
     /** To be this far up, or better, when each part of the race ends. The last part ends with the race. */
     val CUTS = intArrayOf(86, 66, 44, 20)
+    /** Gentler, for the very first round. */
+    val FIRST_CUTS = intArrayOf(90, 74, 54, 30)
     const val SECTOR = 18f
     const val LAST = 22f
     const val CHAIN_GRACE = 1.3f

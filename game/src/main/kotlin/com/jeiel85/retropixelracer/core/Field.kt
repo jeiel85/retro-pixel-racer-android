@@ -54,14 +54,14 @@ class Car(val id: Int) {
 }
 
 /** Where a race is run and against whom. `pace`: metres a second added to the whole field. */
-class Course(val theme: Theme, val pace: Float, val bends: Float, val weavers: Float, val blockers: Float, val brakers: Float, val trucks: Float, val grip: Float = 1f)
+class Course(val theme: Theme, val pace: Float, val bends: Float, val weavers: Float, val blockers: Float, val brakers: Float, val trucks: Float, val grip: Float = 1f, val cuts: IntArray = Rules.CUTS)
 
 enum class Theme { COAST, FIELDS, PASS, CITY, SNOW, SALT }
 
 object Season {
     /** One league. The next league is the same ten roads, with a faster field. */
     val ROUNDS = listOf(
-        Course(Theme.COAST, -1f, .5f, .00f, .00f, .00f, .02f),
+        Course(Theme.COAST, -1f, .5f, .00f, .00f, .00f, .02f, cuts = Rules.FIRST_CUTS),
         Course(Theme.FIELDS, .5f, .5f, .16f, .00f, .00f, .05f),
         Course(Theme.PASS, 1.0f, 1.1f, .14f, .00f, .00f, .09f),
         Course(Theme.CITY, 1.5f, .7f, .12f, .14f, .00f, .07f),
@@ -75,6 +75,9 @@ object Season {
     const val LEAGUES = 5
     val TOTAL = ROUNDS.size * LEAGUES
     fun course(round: Int): Course = ROUNDS[round % ROUNDS.size].let { val up = round / ROUNDS.size; if (up == 0) it else Course(it.theme, it.pace + up * 2.6f, it.bends, it.weavers + up * .03f, it.blockers + up * .03f, it.brakers + up * .03f, it.trucks + up * .01f, it.grip) }
+    /** The race of one day (days since 1970): the same for everybody, in a car lent for it. */
+    fun daily(day: Int): Daily { val r = Random(day * 7919 + 11); val ride = Garage.RIDES[1 + r.nextInt(Garage.RIDES.size - 1)]; val round = r.nextInt(2, ROUNDS.size); return Daily(round, ROUNDS[round], ride, r.nextInt(1, 1 shl 28)) }
+    class Daily(val round: Int, val course: Course, val ride: Ride, val seed: Int)
 }
 
 /** The road's bends and hills, a value for every step of it. */
