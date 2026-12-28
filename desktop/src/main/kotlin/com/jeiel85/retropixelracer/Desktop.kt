@@ -38,6 +38,7 @@ private fun film(a: List<String>) {
             wait { game.place == Place.TITLE }; repeat(30) { game.render() }; game.start(a[1].toInt()); wait { game.place == Place.RACE && game.run != null }; game.drives = true
             var t = 0f; var next = from; var n = 0; val hand = Chooser(game); val r = game.run!!.race
             while (t < until && game.over != Over.RESULT) { hand.step(1f / 60); game.render(); if (t >= next) { next += every; shoot(game.kit, "${a[0]}/%03d.png".format(n++)) }; t += 1f / 60 }
+            if (game.over == Over.RESULT) { repeat(156) { game.render() }; shoot(game.kit, "${a[0]}/%03d.png".format(n++)) }
             println("$n pictures; %.0f s, ${r.phase}, place ${r.rank}, thrown ${r.thrown}, longest ${r.longest}, coins ${r.money}, gl ${Gdx.gl.glGetError()}".format(t)); Gdx.app.exit()
         }
     }, hidden())
