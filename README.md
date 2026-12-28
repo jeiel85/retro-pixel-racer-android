@@ -35,7 +35,7 @@
 | `app` | 안드로이드 껍데기, 옛 저장 이어받기(`Old.kt`), 광고(`shop/Ads.kt`)와 결제(`shop/Shop.kt`) |
 | `desktop` | PC 창, 스스로 모는 모습과 모든 화면을 찍는 도구, 봇 표, 무작위 누르기 |
 
-저장은 `racer` SharedPreferences의 `save`(형식은 `core/Save.kt` 머리말), `sound`, `music`, `feel`, `taught`이고, 광고를 없앴는지는 `play`의 `noads`입니다.
+저장은 `racer` SharedPreferences의 `save`(형식은 `core/Save.kt` 머리말), `safe`(마지막으로 제대로 읽힌 `save`, 망가졌을 때 되살리는 데 씀), `sound`, `music`, `feel`, `taught`이고, 광고를 없앴는지는 `play`의 `noads`입니다.
 
 ## 만들고 확인하기
 

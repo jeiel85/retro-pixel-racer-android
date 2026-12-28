@@ -36,6 +36,11 @@ class SaveTest {
         for (bad in listOf("", "x", "2;1;2", good.replace("3;100", "3;-5"), good.replace("3;100", "4;100"), good + ";1", good.replaceFirst("0,0,0,0", "0,0,0,9"), good.replaceFirst("0,0,0,0", "0,0,0,0,0"), good.replaceFirst("/", ","), good.replaceFirst("/", "/x,"), good.replace("/", "/0/"), first.dropPlace(), good.replace("3;100", "3;99999999999"))) assertEquals(bad, new, Save(bad).line)
         assertEquals(100, Save(good).coins)
     }
+    @Test fun `a broken save is made good from the last one that was read`() {
+        val a = Save().also { it.earn(100) }.line; val b = Save().also { it.earn(900) }.line; val new = Save().line
+        for ((line, safe, right) in listOf(Triple(b, a, b), Triple("torn", a, a), Triple("", a, a), Triple(b, "torn", b), Triple("torn", first, Save(first).line))) { val s = Save.of(line, safe); assertEquals(right, s.line); assertTrue(s.whole) }
+        for (safe in listOf("", "torn")) { val s = Save.of("torn", safe); assertEquals(new, s.line); assertFalse(s.whole) }
+    }
     @Test fun `nothing is bought without the money, or twice`() {
         val s = Save(); assertFalse(s.buy(Gear.ENGINE)); assertFalse(s.buy(2)); assertFalse(s.use(2)); assertEquals(0, s.ride); s.earn(9_000_000); for (l in 0 until Garage.LEVELS) assertTrue(s.buy(Gear.ENGINE)); assertFalse(s.buy(Gear.ENGINE)); assertTrue(s.buy(2)); assertFalse(s.buy(2)); assertTrue(s.use(0)); assertEquals(0, s.ride)
     }

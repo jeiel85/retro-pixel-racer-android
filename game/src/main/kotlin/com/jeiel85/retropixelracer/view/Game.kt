@@ -54,7 +54,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
     private var curtain = 1f; private var closing: (() -> Unit)? = null; private var told = ""; private var placed = ""
 
     override fun create() {
-        Words.korean = host.korean; kit = Kit(); ears = Ears(host); ui = Ui(kit, ears); fit(); stage = Stage(kit); room = Room(stage); save = Save(host.read("save"))
+        Words.korean = host.korean; kit = Kit(); ears = Ears(host); ui = Ui(kit, ears); fit(); stage = Stage(kit); room = Room(stage); save = Save.of(host.read("save"), host.read("safe")); if (save.whole) { host.write("safe", save.line); keep() }
         ears.sounds = host.read("sound") != "off"; ears.music = host.read("music") != "off"; ears.shakes = host.read("feel") != "off"
         if (!save.moved) { given = host.old(); save.move(given); keep() }; round = save.furthest; car = save.ride; shownCoins = save.coins.toFloat(); Gdx.input.setCatchKey(Input.Keys.BACK, true); Gdx.input.inputProcessor = Hand()
     }
@@ -256,7 +256,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
         ui.button("close", Words.close, m, y - 12f, 120f, 34f, Ink.STEEL) { open(if (place == Place.RACE) Over.PAUSE else Over.NONE) }; kit.write(host.version, m, ui.low + 2f, Face.SMALL, Ink.STEEL)
     }
     private fun credits() { ui.cover(.86f); val m = ui.w / 2; var y = ui.h * .5f + 110f; kit.write(Words.credits, m, y + 40f, Face.BIG); for ((a, b) in Words.makers) { if (a.isNotEmpty()) { y -= 12f; kit.write(a, m, y, Face.TEXT, Ink.GOLD); y -= 17f }; kit.write(b, m, y, Face.TEXT, Ink.WHITE); y -= 17f }; ui.button("close", Words.close, m, y - 30f, 120f, 34f, Ink.STEEL) { open(Over.SETTINGS) } }
-    private fun wipe() { ui.cover(.86f); val m = ui.w / 2; val y = ui.h * .54f; kit.write(Words.wipe, m, y + 46f, if (kit.wide(Words.wipe, Face.BIG) > ui.w - 24f) Face.MID else Face.BIG); kit.write(Words.sure, m, y + 14f, Face.TEXT, Ink.CREAM); ui.button("erase", Words.yes, m - 58f, y - 28f, 108f, 36f, Ink.RED) { save.wipe(); keep(); host.write("taught", ""); shownCoins = 0f; car = 0; behind { round = 0; title() } }; ui.button("cancel", Words.no, m + 58f, y - 28f, 108f, 36f, Ink.STEEL) { open(Over.SETTINGS) } }
+    private fun wipe() { ui.cover(.86f); val m = ui.w / 2; val y = ui.h * .54f; kit.write(Words.wipe, m, y + 46f, if (kit.wide(Words.wipe, Face.BIG) > ui.w - 24f) Face.MID else Face.BIG); kit.write(Words.sure, m, y + 14f, Face.TEXT, Ink.CREAM); ui.button("erase", Words.yes, m - 58f, y - 28f, 108f, 36f, Ink.RED) { save.wipe(); keep(); host.write("safe", save.line); host.write("taught", ""); shownCoins = 0f; car = 0; behind { round = 0; title() } }; ui.button("cancel", Words.no, m + 58f, y - 28f, 108f, 36f, Ink.STEEL) { open(Over.SETTINGS) } }
 
     override fun dispose() { leave(); show?.scene?.dispose(); room.dispose(); stage.dispose(); ears.dispose(); kit.dispose() }
 }

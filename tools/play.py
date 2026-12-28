@@ -122,6 +122,9 @@ def game():
     press("retry"); screen("RACE NONE", 30); until("a new race", lambda: run()["phase"] in ("GRID", "RUN") and run()["thrown"] < 9, 20); back(); screen("RACE PAUSE"); press("quit"); screen("TITLE NONE", 20)
     press("daily"); screen("RACE NONE", 20); time.sleep(4); shot("daily"); back(); screen("RACE PAUSE"); press("quit"); screen("TITLE NONE", 20)
     sh(f"am force-stop {PKG}"); start(); screen("TITLE NONE", 60); assert kept("save") == save, (kept("save"), save); say("the race again, the race of the day, and what is kept after a restart are right")
+    # A save that cannot be read is made good from the last one that could be.
+    sh(f"am force-stop {PKG}"); sh(f"""run-as {PKG} sed -i 's|name="save">[^<]*<|name="save">torn<|' shared_prefs/racer.xml"""); assert kept("save") == "torn", kept("save")
+    start(); screen("TITLE NONE", 60); until("the save to be made good", lambda: kept("save") == save, 60); say("a broken save is made good")
     if (c := crashed()): fail(c[0])
     sh(f"am force-stop {PKG}")
 
