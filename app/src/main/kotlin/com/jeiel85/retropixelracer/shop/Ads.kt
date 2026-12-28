@@ -37,8 +37,6 @@ class PlayAds(private val activity: Activity, private val free: () -> Boolean, p
     private val main = Handler(Looper.getMainLooper())
     private var started = false
     private var ready = false
-    /** Whether the library is getting ads ready. */
-    @Volatile private var stocks = false
     @Volatile private var looked = 0L
     @Volatile private var gift = false
     /** Whether an ad with a reward can be shown. (The game's own thread asks this for every picture it draws; the library is asked once a second.) */
@@ -68,6 +66,10 @@ class PlayAds(private val activity: Activity, private val free: () -> Boolean, p
         if (!stocks) return
         stocks = false; gift = false
         InterstitialAdPreloader.destroy(ADS_BETWEEN); RewardedAdPreloader.destroy(ADS_REWARD); tell?.invoke("ads stopped")
+    }
+    private companion object {
+        /** Whether the library is getting ads ready. (It does so for the whole process: an activity that is made anew finds it at work, and has to be able to stop it.) */
+        @Volatile var stocks = false
     }
     /** Passes on how it goes. (The library keeps this for as long as the process lives, so it holds nothing of the activity: `tell` is there in a debug build only.) */
     private class Heard(private val kind: String, private val tell: ((String) -> Unit)?) : PreloadCallback {
