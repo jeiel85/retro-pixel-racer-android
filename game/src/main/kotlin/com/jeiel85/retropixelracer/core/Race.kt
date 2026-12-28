@@ -75,6 +75,8 @@ class Race(val course: Course, val ride: Ride, tune: Tune, seed: Int) {
     var longest = 0; private set
     var revived = false; private set
     private var bumper = false
+    /** While somebody learns to drive: the clock stands, and a crash costs nothing. */
+    var patient = false
     private var full = false
 
     val parts = IntArray(Part.entries.size)
@@ -102,7 +104,7 @@ class Race(val course: Course, val ride: Ride, tune: Tune, seed: Int) {
         val dt = Rules.TICK
         when (phase) {
             Phase.GRID -> { time += dt; roll(dt); if (time >= Rules.GRID) { phase = Phase.RUN; time = 0f; events += Event.Go } }
-            Phase.RUN -> { time += dt; left -= dt; drive(dt); field(dt); pull(dt); touch(); count(dt); if (phase == Phase.RUN) gates() }
+            Phase.RUN -> { time += dt; if (!patient) left -= dt; drive(dt); field(dt); pull(dt); touch(); count(dt); if (phase == Phase.RUN) gates() }
             Phase.PICK, Phase.WON, Phase.CUT, Phase.WRECK, Phase.DONE -> coast(dt)
         }
     }
@@ -261,7 +263,7 @@ class Race(val course: Course, val ride: Ride, tune: Tune, seed: Int) {
     }
 
     private fun crash(c: Car?) {
-        body--; closeChain(); charge = 0f; tow = null; heat = 0f; ghost = 2.3f; spin = 0f
+        if (!patient) body--; closeChain(); charge = 0f; tow = null; heat = 0f; ghost = 2.3f; spin = 0f
         if (c != null) { v = min(v, c.v) * .62f; s = min(s, c.s - (c.long + long) / 2 - .4f); c.v += 5f; vx = (if (c.x > x) -1 else 1) * 3f }
         events += Event.Crash(c, body)
         if (body <= 0) over(Phase.WRECK)

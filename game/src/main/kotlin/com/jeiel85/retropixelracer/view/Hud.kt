@@ -23,7 +23,10 @@ class Hud(private val kit: Kit, private val ui: Ui, private val feel: Feel, priv
     var teach = false; private var launches = 0; private var moved = 0f; private var gassed = 0f
     /** Asked by the game: slow down, the player is to see the moment to pull out. */
     val wantsSlow get() = teach && launches == 0 && scene.race.tow != null && scene.race.charge > .6f && scene.race.gap < 8.5f
-    val taught get() = launches >= 3
+    val taught get() = launches >= 3 || lessons > 60f
+    private var lessons = 0f
+    /** The clock is not shown before it runs; then it drops in. */
+    private var clock = 0f
 
     private fun say(s: String, f: Face, c: Color, x: Float, y: Float, rise: Float = 24f, life: Float = .8f) { words += Word(s, f, c, x, y, rise, life); if (words.size > 12) words.removeAt(0) }
     private fun me(up: Float = 1.6f) = scene.spot(scene.race.s, scene.race.x, up, p)
@@ -45,7 +48,8 @@ class Hud(private val kit: Kit, private val ui: Ui, private val feel: Feel, priv
         time += dt; val r = scene.race; for (w in words) w.age += dt; words.removeAll { it.age > it.life }; pop = max(0f, pop - dt * 5f); bump *= max(0f, 1 - dt * 6f); hold -= dt; hurt = max(0f, hurt - dt * 1.5f)
         val b = shown; shown += (r.rank - shown) * min(1f, dt * 18f); if (abs(r.rank - shown) < .5f) shown = r.rank.toFloat(); if (shown < b - .01f) bump = 1f
         if (r.chain > 0) { chain = r.chain; paid = 0; hold = max(hold, .35f) }; if (r.gas) gassed += dt; moved += abs(r.vx) * dt; if (r.body != body) body = r.body
-        if (r.phase == Phase.RUN) { val n = ceil(r.left).toInt(); if (n in 1..3 && n < beep) feel.sound("tick", .7f, if (n == 1) 1.3f else 1f); beep = n }
+        if (teach && r.phase == Phase.RUN) lessons += dt; if (r.patient) clock = 0f else { if (clock == 0f && lessons > 0f) feel.sound("gate", .7f); clock = min(1f, clock + dt * 4f) }
+        if (r.phase == Phase.RUN && !r.patient) { val n = ceil(r.left).toInt(); if (n in 1..3 && n < beep) feel.sound("tick", .7f, if (n == 1) 1.3f else 1f); beep = n }
     }
 
     fun draw(show: Float) {
@@ -57,7 +61,7 @@ class Hud(private val kit: Kit, private val ui: Ui, private val feel: Feel, priv
         for (i in 0 until r.most) kit.draw(kit.icon(if (i < r.body) "heart" else "noheart"), 15f + i * 15f, top - 59f + (if (hurt > 0f) sin(time * 50f) * 2f * hurt else 0f))
         ladder(top - 76f)
         // The gate ahead: how long, and among how many one has to be.
-        val x = ui.w - 36f; if (go) {
+        val x = ui.w - 36f; if (go && !r.patient) { val top = top + (1 - clock) * (1 - clock) * 70f
             val safe = r.rank <= r.cut; val hurry = !safe && r.left < 6f; val on = !hurry || (time * 6f).toInt() % 2 == 0; val label = if (r.last) Words.finish else Words.cut(r.cut); val wide = max(64f, kit.wide(label, Face.BOLD) + 14f)
             kit.plate(x - wide, top - 19f, wide, 19f, if (safe || r.last) Ink.GREEN else if (on) Ink.RED else Ink.DEEP, 2f); kit.write(label, x - wide / 2, top - 8.5f, Face.BOLD, Ink.WHITE)
             val s = max(0f, r.left); val t = if (s < 10f) "%.1f".format(java.util.Locale.ROOT, s) else "${s.toInt()}"; kit.write(t, x, top - 33f, Face.BIG, if (hurry && on) Ink.RED else if (s < 4f) Ink.GOLD else Ink.WHITE, Align.right, Ink.NIGHT)

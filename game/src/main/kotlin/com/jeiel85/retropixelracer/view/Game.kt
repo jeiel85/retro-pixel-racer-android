@@ -127,6 +127,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
             if (drives && over == Over.NONE && r.phase == Phase.RUN) driver.drive(r) else { r.gas = held || Gdx.input.isKeyPressed(Input.Keys.SPACE) || Gdx.input.isKeyPressed(Input.Keys.UP); val k = (if (Gdx.input.isKeyPressed(Input.Keys.RIGHT)) 1 else 0) - (if (Gdx.input.isKeyPressed(Input.Keys.LEFT)) 1 else 0); if (k != 0) r.aim = (r.aim + k * dt * 13f).coerceIn(-Rules.EDGE + .9f, Rules.EDGE - .9f) }
             still = max(0f, still - dt); ease = min(1f, ease + dt * 1.6f); val want = if (still > 0f) .04f else if (u.hud.wantsSlow) .42f else ease; val flow = if (over == Over.PICK) 0f else want; val go = dt * flow
             rest += go; while (rest >= Rules.TICK) { rest -= Rules.TICK; r.step(); if (r.events.isNotEmpty()) { val list = r.events.toList(); r.events.clear(); list.forEach { happen(it, u) } } }
+            if (u.hud.teach && u.hud.taught) { host.write("taught", "yes"); u.hud.teach = false }; r.patient = u.hud.teach
             c.step(go, rest); u.hud.step(dt * (if (over == Over.PICK) 0f else 1f)); if (after >= 0f) { after += dt; if (after > (if (r.phase == Phase.WON) 2.2f else 1.1f)) { after = -1f; if (r.canRevive && !asked && (host.trade.ready || host.trade.free)) { asked = true; open(Over.LOST) } else finish(u) } }
         }
         c.draw()
@@ -141,8 +142,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
             is Event.Over -> { after = 0f; held = false; ears.hush(); if (e.phase == Phase.WON) { ease = .25f; u.scene.view = View.AFTER; u.scene.swing(0f) } else if (e.phase == Phase.CUT || e.phase == Phase.WRECK) { ease = .3f; u.scene.grey0 = .8f } }
             else -> Unit
         }
-        if (u.hud.teach && u.hud.taught) { host.write("taught", "yes"); u.hud.teach = false }
-    }
+            }
     private fun take(p: Part?) { val u = run ?: return; ears.sound("part", .9f); u.race.take(p); ease = .25f; rest = 0f; open(Over.NONE) }
     private fun revive() { val u = run ?: return; u.race.revive(); u.scene.grey0 = 0f; ease = .3f; open(Over.NONE) }
     private fun finish(u: Run) {
@@ -202,7 +202,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
     private fun garage() {
         val w = ui.w; val m = w / 2; val r = Garage.RIDES[car]; val mine = save.has(car); val wide = min(w - 16f, 270f)
         ui.sign("back", "back", 20f, ui.high - 12f, 26f) { behind { title() } }; ui.coins(shownCoins.toInt(), w - 8f, ui.high - 11f)
-        val top = ui.high - 44f; kit.write(Words.name(r.shape), m, top, Face.BIG, Ink.WHITE, edge = Ink.NIGHT); kit.write(Words.effect(r.shape), m, top - 22f, Face.TEXT, Ink.GOLD, edge = Ink.NIGHT)
+        val top = ui.high - 44f; kit.write(Words.name(r.shape), m, top, Face.BIG, Ink.WHITE, edge = Ink.NIGHT); val about = Words.effect(r.shape); val aw = kit.wide(about, Face.TEXT) + 16f; if (about.isNotEmpty()) { kit.plate(m - aw / 2, top - 32f, aw, 19f, Ink.DARK, 0f, light = false); kit.write(about, m, top - 22f, Face.TEXT, Ink.GOLD) }
         val y0 = ui.low + 214f; ui.sign("before", "back", 20f, y0 + 90f, 28f) { browse(-1) }; ui.sign("after", "more", w - 20f, y0 + 90f, 28f) { browse(1) }
         for (i in Garage.RIDES.indices) kit.box(m - Garage.RIDES.size * 4f + i * 8f + 1, y0 + 30f, 5f, 3f, if (i == car) Ink.RED else if (save.has(i)) Ink.CREAM else Ink.STEEL)
         if (!mine) ui.button("buy", "%,d".format(java.util.Locale.ROOT, r.price), m, y0 + 6f, 150f, 34f, Ink.RED, icon = "coin", on = save.coins >= r.price) { if (save.buy(car)) { ears.sound("buy"); ears.knock(40, .6f); keep() } } else if (save.ride != car) ui.button("use", Words.use, m, y0 + 6f, 150f, 34f, Ink.GREEN) { save.use(car); ears.sound("part"); keep() } else { kit.plate(m - 60f, y0 - 8f, 120f, 24f, Ink.DARK, 0f); kit.write(Words.used, m, y0 + 4f, Face.BOLD, Ink.GOLD) }
@@ -256,7 +256,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
         ui.button("close", Words.close, m, y - 12f, 120f, 34f, Ink.STEEL) { open(if (place == Place.RACE) Over.PAUSE else Over.NONE) }; kit.write(host.version, m, ui.low + 2f, Face.SMALL, Ink.STEEL)
     }
     private fun credits() { ui.cover(.86f); val m = ui.w / 2; var y = ui.h * .5f + 110f; kit.write(Words.credits, m, y + 40f, Face.BIG); for ((a, b) in Words.makers) { if (a.isNotEmpty()) { y -= 12f; kit.write(a, m, y, Face.TEXT, Ink.GOLD); y -= 17f }; kit.write(b, m, y, Face.TEXT, Ink.WHITE); y -= 17f }; ui.button("close", Words.close, m, y - 30f, 120f, 34f, Ink.STEEL) { open(Over.SETTINGS) } }
-    private fun wipe() { ui.cover(.86f); val m = ui.w / 2; val y = ui.h * .54f; kit.write(Words.wipe, m, y + 46f, Face.BIG); kit.write(Words.sure, m, y + 14f, Face.TEXT, Ink.CREAM); ui.button("erase", Words.yes, m - 58f, y - 28f, 108f, 36f, Ink.RED) { save.wipe(); keep(); host.write("taught", ""); shownCoins = 0f; car = 0; behind { round = 0; title() } }; ui.button("cancel", Words.no, m + 58f, y - 28f, 108f, 36f, Ink.STEEL) { open(Over.SETTINGS) } }
+    private fun wipe() { ui.cover(.86f); val m = ui.w / 2; val y = ui.h * .54f; kit.write(Words.wipe, m, y + 46f, if (kit.wide(Words.wipe, Face.BIG) > ui.w - 24f) Face.MID else Face.BIG); kit.write(Words.sure, m, y + 14f, Face.TEXT, Ink.CREAM); ui.button("erase", Words.yes, m - 58f, y - 28f, 108f, 36f, Ink.RED) { save.wipe(); keep(); host.write("taught", ""); shownCoins = 0f; car = 0; behind { round = 0; title() } }; ui.button("cancel", Words.no, m + 58f, y - 28f, 108f, 36f, Ink.STEEL) { open(Over.SETTINGS) } }
 
     override fun dispose() { leave(); show?.scene?.dispose(); room.dispose(); stage.dispose(); ears.dispose(); kit.dispose() }
 }

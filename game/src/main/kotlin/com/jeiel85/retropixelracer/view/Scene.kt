@@ -150,7 +150,7 @@ class Scene(private val stage: Stage, private val feel: Feel, val race: Race, va
         if (shake > 0f) { val k = shake * shake * .55f; eye.add((noise(1f) - .5f) * k, (noise(2f) - .5f) * k, 0f); look.add((noise(3f) - .5f) * k * 2f, (noise(4f) - .5f) * k * 2f, 0f) }
         cam.position.set(eye); cam.up.set(Vector3.Y); cam.direction.set(look).sub(eye).nor()
         if (view == View.RACE) cam.up.rotate(cam.direction, r.vx * -.12f)
-        cam.update(); lift += ((if (view == View.TITLE) .2f else if (covered) .34f else 0f) - lift) * (if (view == View.TITLE) 1f else .08f); if (lift != 0f) { cam.projection.`val`[Matrix4.M12] = -lift; cam.combined.set(cam.projection).mul(cam.view) }
+        cam.update(); lift += ((if (view == View.TITLE) .2f else if (covered) 206f / kit.h else 0f) - lift) * (if (view == View.TITLE) 1f else .08f); if (lift != 0f) { cam.projection.`val`[Matrix4.M12] = -lift; cam.combined.set(cam.projection).mul(cam.view) }
     }
     /** The picture moved up the page, not the eye turned: where the lower part is covered by a menu. */
     private var lift = 0f

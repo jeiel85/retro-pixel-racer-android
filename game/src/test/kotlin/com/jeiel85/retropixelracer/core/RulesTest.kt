@@ -55,4 +55,9 @@ class RulesTest {
             assertTrue(r.phase == Phase.CUT || r.phase == Phase.WRECK); assertTrue(r.canRevive); r.revive(); assertEquals(Phase.RUN, r.phase); assertTrue(r.left > 0 && r.body > 0); while (r.phase <= Phase.PICK) { if (r.phase == Phase.PICK) r.take(null); r.step(); r.events.clear() }; if (r.phase == Phase.CUT || r.phase == Phase.WRECK) { assertFalse(r.canRevive); r.revive(); assertNotEquals(Phase.RUN, r.phase) } }
     }
     @Test fun `cuts get narrower`() { for (c in listOf(Rules.CUTS, Rules.FIRST_CUTS)) assertEquals(c.toList(), c.sortedDescending()); assertTrue(Rules.CUTS.indices.all { Rules.FIRST_CUTS[it] >= Rules.CUTS[it] }) }
+    @Test fun `while somebody learns, the clock stands and a crash costs nothing`() {
+        val r = Race(Season.course(0), Garage.RIDES[0], Tune(), 3); r.patient = true; var crashes = 0; while (r.phase == Phase.GRID) r.step(); val left = r.left; val body = r.body
+        repeat(60 * 40) { r.gas = true; r.step(); crashes += r.events.count { it is Event.Crash }; r.events.clear() }; assertEquals(Phase.RUN, r.phase); assertEquals(left, r.left, 0f); assertEquals(body, r.body); assertTrue("$crashes", crashes > 0)
+        r.patient = false; repeat(60 * 25) { r.step() }; assertNotEquals(Phase.RUN, r.phase)
+    }
 }
