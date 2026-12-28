@@ -1,6 +1,7 @@
 """Pictures for the README, the site and the shop, put together from frames of the game itself.
 
 tools/store.py : needs build/shots/r<round>/*.png, taken with `film` (tools/film.sh does the same into build/film); which frame of each is used stands in PICK.
+For the shop's own screens: build/shop/<name>/*.png, filmed with SIZE=1080x1920 (desktop/.../Desktop.kt), chosen in SHOP; without that folder they are left as they are.
 Writes docs/screens.png (six rounds side by side, a pixel of the game a pixel of the picture) and store-graphics/play-console-current/feature_graphic_1024.png.
 """
 from pathlib import Path
@@ -36,3 +37,11 @@ logo = logo.crop(logo.getbbox())
 logo = logo.resize((logo.width * 2, logo.height * 2), 0)
 a.alpha_composite(logo, (32, (500 - logo.height) // 2))
 a.convert("RGB").save(ROOT / "store-graphics/play-console-current/feature_graphic_1024.png", optimize=True)
+
+# The shop's screens, 1080 x 1920: a pixel of the game is four of the picture.
+SHOP = ["r0/008", "r7/006", "r9/000", "ko/09-pick", "day/003", "ko/03-garage", "win/001"]
+if (ROOT / "build/shop").is_dir():
+    out = ROOT / "store-graphics/play-console-current/screens"; out.mkdir(exist_ok=True)
+    for i, n in enumerate(SHOP):
+        im = Image.open(ROOT / f"build/shop/{n}.png").convert("RGB")
+        im.resize((im.width * 4, im.height * 4), 0).save(out / f"{i + 1}.png", optimize=True)
