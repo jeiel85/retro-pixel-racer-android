@@ -71,6 +71,9 @@ def kept(name): m = re.search(rf'name="{name}">([^<]*)<', sh(f"run-as {PKG} cat 
 def crashed(): return re.search(r"FATAL EXCEPTION.*|signal \d+ \(SIG.*|ANR in com\.jeiel85.*", adb("logcat", "-d", "-b", "main,crash,system", "-t", "3000"))
 def start(*extra): sh(f"am start -W -n {PKG}/{APP}.MainActivity " + " ".join(extra))
 def back(): sh("input keyevent 4")
+def restart(between=lambda: None):
+    """Ends the game, does something, and opens it again until its title is up. (What the game said before is forgotten: else the title of before would do.)"""
+    sh(f"am force-stop {PKG}"); between(); time.sleep(1); lines.clear(); start(); screen("TITLE NONE", 90)
 
 adb("logcat", "-c"); threading.Thread(target=listen, daemon=True).start()
 EMULATOR = "sdk" in sh("getprop ro.product.model").lower()
@@ -132,10 +135,10 @@ def game():
     save = kept("save"); say(f"kept: {save}"); assert save and save.startswith("3;") and int(save.split(";")[1]) > 0 and int(save.split(";")[2]) == 1, save
     press("retry"); screen("RACE NONE", 30); until("a new race", lambda: run()["phase"] in ("GRID", "RUN") and run()["thrown"] < 9, 20); back(); screen("RACE PAUSE"); press("quit"); screen("TITLE NONE", 20)
     press("daily"); screen("RACE NONE", 20); time.sleep(4); shot("daily"); back(); screen("RACE PAUSE"); press("quit"); screen("TITLE NONE", 20)
-    sh(f"am force-stop {PKG}"); start(); screen("TITLE NONE", 60); assert kept("save") == save, (kept("save"), save); say("the race again, the race of the day, and what is kept after a restart are right")
+    restart(); assert kept("save") == kept("safe") == save, (kept("save"), kept("safe"), save); say("the race again, the race of the day, and what is kept after a restart are right")
     # A save that cannot be read is made good from the last one that could be.
-    sh(f"am force-stop {PKG}"); sh(f"""run-as {PKG} sed -i 's|name="save">[^<]*<|name="save">torn<|' shared_prefs/racer.xml"""); assert kept("save") == "torn", kept("save")
-    start(); screen("TITLE NONE", 60); until("the save to be made good", lambda: kept("save") == save, 60); say("a broken save is made good")
+    def tear(): sh(f"""run-as {PKG} sed -i 's|name="save">[^<]*<|name="save">torn<|' shared_prefs/racer.xml"""); assert kept("save") == "torn", kept("save")
+    restart(tear); until("the save to be made good", lambda: kept("save") == save, 10); say("a broken save is made good")
     if (c := crashed()): fail(c[0])
     sh(f"am force-stop {PKG}")
 
