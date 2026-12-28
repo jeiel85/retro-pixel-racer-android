@@ -59,7 +59,7 @@ class Course(val theme: Theme, val pace: Float, val bends: Float, val weavers: F
 enum class Theme { COAST, FIELDS, PASS, CITY, SNOW, SALT }
 
 object Season {
-    /** One league. The next league is the same ten roads, with a faster field. */
+    /** One league. The next league is the same ten roads, with a faster field. (Best places are kept by the place in this list: new rounds only at its end, none taken away.) */
     val ROUNDS = listOf(
         Course(Theme.COAST, -1f, .5f, .00f, .00f, .00f, .02f, cuts = Rules.FIRST_CUTS),
         Course(Theme.FIELDS, .5f, .5f, .16f, .00f, .00f, .05f),

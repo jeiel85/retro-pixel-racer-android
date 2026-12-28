@@ -77,6 +77,7 @@ enum class Part(val most: Int) {
 class Ride(val shape: Shape, val price: Int, val cruise: Float = 0f, val boost: Float = 1f, val charge: Float = 1f, val side: Float = 1f, val body: Int = 0, val heat: Float = 1f, val prize: Float = 1f, val first: Part? = null)
 
 object Garage {
+    /** (Kept by their place in this list: new ones only at its end, none taken away.) */
     val RIDES = listOf(
         Ride(Shape.HATCH, 0),
         Ride(Shape.PICKUP, 900, body = 1, side = .92f),

@@ -1,4 +1,5 @@
 <ko-KR>
+- 앞으로 탈것이나 라운드가 늘어도 코인과 기록이 그대로 남게 저장 방식을 고쳤습니다.
 - 게임을 처음부터 다시 만들었습니다.
 - 백 대가 달리는 국도에서 꼴찌로 시작해 1위까지 올라갑니다.
 - 앞차 뒤에서 바람을 모았다가 부딪히기 직전에 빠지면 튀어나가고, 받은 차가 다른 차를 또 받습니다.
@@ -7,6 +8,7 @@
 </ko-KR>
 
 <en-US>
+- Your coins and records now stay when later versions add cars or rounds.
 - The game has been rebuilt from scratch.
 - Start last of a hundred cars and fight up to first.
 - Gather the wind behind a car, pull out just before you hit it, and send the others flying into each other.
