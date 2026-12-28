@@ -78,7 +78,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
         run: |
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:bundleRelease
+          ./gradlew --no-daemon :game:test :app:testDebugUnitTest :app:bundleRelease
           AAB=app/build/outputs/bundle/release/app-release.aab
           [ -s "$AAB" ] || { echo "::error::AAB가 없습니다: $AAB"; exit 1; }
           mkdir -p dist

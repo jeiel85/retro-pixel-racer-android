@@ -16,12 +16,12 @@ internal fun played(places: List<Int>, coins: Int = 4280) = "3;$coins;41;23;2,3,
  * No words: the game in a window (hold and drag, or space and the arrows).
  * "film <folder> <round> <seed> <from> <until> <every> [new]": the game drives itself without a window; what is seen between two moments (seconds from the start) is saved every so many seconds. SIZE=1080x2400 in the environment: another screen. "new": as in the very first race.
  * "pages <folder> [en]": every screen once.
- * "look ..." (Look.kt): the road alone. "bots", "crashes", "trace" (Bench.kt): hands of different skill, in numbers. "monkey <seed> <minutes>" (Monkey.kt): everything pressed at random.
+ * "look ..." (Look.kt): the road alone. "bots", "crashes", "trace" (Bench.kt): hands of different skill, in numbers. "monkey <seed> <minutes>" (Monkey.kt): everything pressed at random, for so many minutes of play.
  */
 fun main(args: Array<String>) {
     if (args.isEmpty()) { val c = Lwjgl3ApplicationConfiguration(); c.setTitle("Retro Pixel Racer"); c.setWindowedMode(540, 1080); c.setForegroundFPS(60); Lwjgl3Application(Game(Bare("desktop", false)), c); return }
     val rest = args.drop(1)
-    when (args[0]) { "bots" -> bench(rest); "trace" -> trace(rest); "crashes" -> crashes(rest); "look" -> look(rest); "film" -> film(rest); "pages" -> pages(rest); else -> error("what is ${args[0]}?") }
+    when (args[0]) { "bots" -> bench(rest); "trace" -> trace(rest); "crashes" -> crashes(rest); "look" -> look(rest); "film" -> film(rest); "pages" -> pages(rest); "monkey" -> monkey(rest); else -> error("what is ${args[0]}?") }
 }
 
 /** Takes one of the parts that are offered, after a look at them. */

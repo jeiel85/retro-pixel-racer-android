@@ -1,0 +1,39 @@
+# Unit tests, then the whole game played by touch on an emulator. The screenshots are kept for a week.
+name: check
+on: { pull_request: { paths-ignore: ['**.md', 'docs/**'] }, push: { branches: [main], paths-ignore: ['**.md', 'docs/**'] }, workflow_dispatch: {} }
+permissions: { contents: read }
+concurrency: { group: 'check-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    # The debug build is played through and the release build is opened, on two machines at the same time.
+    strategy: { fail-fast: false, matrix: { part: [game, release] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: ./gradlew :game:test :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+      # Only for this check: the release build signed with a throwaway key.
+      - run: |
+          B=$(ls -d $ANDROID_HOME/build-tools/36* | tail -1)
+          keytool -genkeypair -keystore /tmp/k.jks -storepass checkonly -alias k -keyalg RSA -dname CN=check -validity 2
+          $B/zipalign -f 4 app/build/outputs/apk/release/app-release-unsigned.apk /tmp/release.apk
+          $B/apksigner sign --ks /tmp/k.jks --ks-pass pass:checkonly /tmp/release.apk
+          ls -l /tmp/release.apk
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swangle_indirect
+          script: python3 -u tools/play.py app/build/outputs/apk/debug/app-debug.apk /tmp/release.apk out ${{ matrix.part }} || (adb logcat -d -t 1500 > out/log.txt; exit 1)
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'screens-${{ matrix.part }}', path: out, retention-days: 7 }

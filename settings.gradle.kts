@@ -4,4 +4,4 @@ dependencyResolutionManagement {
   repositories { google(); mavenCentral() }
 }
 rootProject.name = "retro-pixel-racer"
-include(":game", ":desktop")
+include(":game", ":desktop", ":app")

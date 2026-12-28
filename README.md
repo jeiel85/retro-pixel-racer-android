@@ -1,140 +1,62 @@
-<div align="center">
-  <img width="100%" alt="Retro Pixel Racer Banner" src="store-graphics/play-console-current/feature_graphic_1024.png" />
-</div>
+# Retro Pixel Racer
 
-<br>
+백 대가 달리는 국도에 맨 꼴찌로 들어가, 앞차 꽁무니에서 바람을 모았다가 튀어나가며 1위까지 올라가는 픽셀 레이싱입니다. 한 판은 1분 반 안팎입니다.
 
-<div align="center">
-  
-  # 🏎️ Retro Pixel Racer
-  
-  [![Build Status](https://img.shields.io/badge/Build-Success-brightgreen.svg?style=for-the-badge&logo=android)](https://github.com/jeiel85/retro-pixel-racer-android)
-  [![Platform](https://img.shields.io/badge/Platform-Android%208.0%20(API%2024)%2B-orange.svg?style=for-the-badge&logo=android)](https://developer.android.com)
-  [![Pages](https://img.shields.io/badge/Pages-Active-blue.svg?style=for-the-badge&logo=github)](https://jeiel85.github.io/retro-pixel-racer-android/)
-  [![License](https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge)](https://github.com/jeiel85/retro-pixel-racer-android/blob/main/LICENSE)
-  
-</div>
+- 패키지: `com.jeiel85.retropixelracer`(디버그는 `.debug`). Google Play 비공개 테스트에 올립니다. GitHub에는 소스만 있고 APK는 내지 않습니다.
+- 1.5까지는 Compose로 그린 네온 풍 2D 레이싱이었습니다. 2.0.0에서 규칙·그림·소리·엔진을 모두 새로 만들었습니다([docs/DECISIONS.md](docs/DECISIONS.md)). 1.5의 코인은 한 번 이어받습니다.
+- 이 저장소는 개발 과정을 보여 주려고 공개한 것이며 오픈소스가 아닙니다([LICENSE](LICENSE)).
 
----
+![화면](docs/screens.png)
 
-**Retro Pixel Racer**는 80년대 고전 아케이드의 강렬한 레이싱 재미를 안드로이드 모바일 환경에서 현대적인 Jetpack Compose 기술로 우아하게 재해석한 2D 픽셀 아트 레이싱 게임입니다. 
+## 놀이
 
-화려한 네온 신스웨이브 비주얼 필터와 기기 내부 오디오 버퍼로 직접 주파수를 합성하는 **8비트 사운드트랙 제너레이터**, 다채로운 차량 업그레이드 모듈, 그리고 박진감 넘치는 가상 글로벌 멀티플레이 모드로 질주의 아드레날린을 느껴보세요!
+- **누르면 달리고, 끌면 옆으로** 갑니다. 떼면 속도가 줄어 앞차와의 거리를 맞출 수 있습니다.
+- **앞차 뒤에 붙으면 바람이 모입니다.** 가까울수록 빨리 찹니다. 부딪히기 직전에 옆으로 빠지면 불꽃을 달고 튀어나갑니다. 아슬아슬할수록 오래갑니다.
+- **불꽃이 붙은 동안 받은 차는 날아가고, 날아간 차가 다른 차를 또 받습니다.** 한 줄로 이어지면 코인이 곱절로 붙습니다. 트럭은 벽입니다.
+- **순위 컷**: 18초마다 정해진 순위 안에 들어야 합니다. 들면 부품 셋 가운데 하나를 고르고, 못 들면 탈락입니다. 1위가 되는 순간 그 자리에서 이깁니다.
+- 떨어지거나 차가 부서지면 광고를 보고(광고를 없앤 사람은 바로) 한 번 이어 달립니다.
+- **부품 14가지**(한 판 동안), **차고**의 탈것 8대와 정비 4종(계속 남음), 라운드 10개 × 리그 5개, 날마다 모두에게 같은 **오늘의 경주**.
 
-> 🌐 **공식 웹 페이지**: [https://jeiel85.github.io/retro-pixel-racer-android/](https://jeiel85.github.io/retro-pixel-racer-android/)  
-> 브라우저에서 직접 키보드와 터치로 플레이 가능한 **인터랙티브 3D 캔버스 레이싱 미니게임**과 플레이 스토어 심사용 개인정보처리방침을 확인하실 수 있습니다.
+## 구조
 
----
+규칙과 화면을 나눈 두 층입니다. 화면은 규칙(`Race`)이 내놓는 사건(`Event`)과 차들의 자리만 읽어 그림·소리·진동으로 보여 줍니다. 규칙은 화면 없이 시험하고, 봇이 화면 없이 수백 판을 달릴 수 있습니다. 안드로이드에 관한 것은 `Host`·`Trade` 인터페이스 너머에 있어, 같은 게임이 PC 창에서도 그대로 돌고 그 창에서 화면을 찍습니다.
 
-## 🕹️ 핵심 플레이 모듈
+| 모듈 / 파일 | 책임 |
+| --- | --- |
+| `game` `core/Rules.kt` | 균형을 정하는 숫자, 부품·탈것·값의 목록 |
+| `game` `core/Field.kt` | 라운드와 리그, 오늘의 경주, 길의 굽이, 아흔아홉 대 줄 세우기 |
+| `game` `core/Race.kt` | 한 판: 바람 모으기, 튀어나가기, 부딪힘과 연쇄, 순위 컷, 끝 |
+| `game` `core/Save.kt`, `Breaks.kt` | 판 사이에 남는 것 / 전면 광고 간격 |
+| `game` `core/Bots.kt` | 솜씨가 다른 손 여섯으로 균형 재기 |
+| `game` `view/Game.kt`, `Hud.kt`, `Ui.kt` | 어느 화면이 떠 있는지와 단추 / 경주 중의 계기 / 단추와 판 |
+| `game` `view/Scene.kt`, `Land.kt`, `Fleet.kt`, `Bits.kt`, `Room.kt` | 경주 화면 합치기, 길과 풍경, 차와 지붕 숫자, 불꽃과 먼지, 차고 회전대 |
+| `game` `view/Light.kt`, `Pen.kt`, `Kit.kt` | 시간대의 빛, 입체를 작은 종이에 그리는 셰이더, 글자·그림·도형 |
+| `game` `view/Ears.kt`, `Words.kt` | 소리와 음악 / 한국어·영어 문구 |
+| `app` | 안드로이드 껍데기, 옛 저장 이어받기(`Old.kt`), 광고(`shop/Ads.kt`)와 결제(`shop/Shop.kt`) |
+| `desktop` | PC 창, 스스로 모는 모습과 모든 화면을 찍는 도구, 봇 표, 무작위 누르기 |
 
-<table>
-  <tr>
-    <td width="50%">
-      <h3>🏎️ 차고지 & 커스텀 차량 튜닝</h3>
-      <p>Classic Red, Vortex Blue, Cyber Green 등 고유 외형을 지닌 차량들을 차고지(Garage)에서 선택하고 코인을 소모하여 성능을 업그레이드할 수 있습니다.</p>
-      <ul>
-        <li><strong>ENGINE:</strong> 가속 속도 인자 증강</li>
-        <li><strong>HANDLING:</strong> 좌우 조향 물리 팩터 강화</li>
-        <li><strong>SPEED:</strong> 차량의 절대 한계 최고 속도 돌파</li>
-      </ul>
-    </td>
-    <td width="50%">
-      <h3>🎵 실시간 8비트 사운드 신시사이저</h3>
-      <p>본 게임은 용량을 차지하는 외부 오디오 에셋 파일을 사용하지 않습니다! 안드로이드 <code>AudioTrack</code>을 통해 정밀 <strong>saw/square 파형 주파수를 실시간 합성</strong>하여 레트로 엔진 굉음과 효과음을 생생하게 절차적으로 출력합니다.</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <h3>🏆 글로벌 리더보드 & 매치메이킹</h3>
-      <p>초기 Green Valley 숲길부터 Pixel Neon Grid 등의 고난이도 코스들을 잠금 해제해 나가며, 가상 글로벌 플레이어들과 기록 경주를 하거나 멀티플레이 로비에서 실시간 매치 듀얼을 펼칩니다.</p>
-    </td>
-    <td width="50%">
-      <h3>📅 일일 스페셜 임무 & Room DB</h3>
-      <p>매일 새롭게 갱신되는 4종의 스페셜 미션을 완수하여 업그레이드용 골드를 수집하세요. 모든 게임 정보 및 플레이어 설정 정보는 로컬 Room Database에 완벽히 오프라인 샌드박스로 안전하게 기록됩니다.</p>
-    </td>
-  </tr>
-</table>
+저장은 `racer` SharedPreferences의 `save`(형식은 `core/Save.kt` 머리말), `sound`, `music`, `feel`, `taught`이고, 광고를 없앴는지는 `play`의 `noads`입니다.
 
----
+## 만들고 확인하기
 
-## 🏗️ 시스템 아키텍처 흐름도
+JDK 17과 Android SDK 36이 필요합니다.
 
-```mermaid
-graph TD
-    A[MainActivity] -->|Edge-to-Edge & Crossfade| B(UI Screens Layer)
-    B -->|User Inputs / Actions| C[GameViewModel]
-    C -->|Synthesizes Saw/Square Wave| D[RetroSoundManager]
-    C -->|Database Observables| E[GameRepository]
-    E -->|Persistent Querying| F[GameDao]
-    F -->|SQLite Transactions| G[(Room Database)]
+```powershell
+.\gradlew.bat :game:test :app:testDebugUnitTest   # 규칙과 저장, 솜씨 순서, 부품마다 효과가 있는지
+.\gradlew.bat :desktop:play                       # PC 창에서 해 보기(누르고 끌기, 또는 스페이스와 화살표)
+.\gradlew.bat :app:assembleDebug
 ```
 
----
+- `tools/bench.sh bots [라운드] [정비 단계] [탈것]`: 솜씨가 다른 손들이 60판씩 달린 표입니다. `core/Rules.kt`의 숫자를 바꾸면 먼저 봅니다.
+- `tools/look.sh`, `tools/film.sh`, `tools/film.sh pages [en]`: 창 없이 찍어 `build/` 아래 한 장으로 모읍니다. 먼저 `:desktop:path`를 빌드합니다.
+- `tools/bench.sh monkey <seed> <분>`: 아무 단추나 누르고 아무 데나 끌며 그만큼 논 뒤, 멈추거나 없는 소리를 찾거나 누를 것이 없어지면 마지막에 한 일과 함께 알립니다.
+- `tools/play.py`: 에뮬레이터에서 처음부터 끝까지 눌러 봅니다. GitHub Actions `check`가 디버그판과 배포판을 나눠 돌립니다.
+- 그림은 모두 코드가 만듭니다. 기준은 [art/STYLE.md](art/STYLE.md), 도구는 `tools/cars.py`(차), `signs.py`(표지판), `horizon.py`(먼 풍경), `icons.py`, `letters.py`(글자와 로고), `icon.py`(앱 아이콘), `faces.py`(글꼴 원본 찾기). **`Words.kt`의 문구를 바꾸면 `letters.py`를 다시 돌려야** 새 글자가 들어갑니다.
+- 소리는 `tools/sound.py`가 모두 합성합니다. 녹음이나 외부 음원은 없습니다.
+- 글꼴: Black Han Sans, Galmuri(SIL OFL 1.1, `assets/fonts/OFL-*.txt`).
 
-## 🚀 빠른 시작 가이드 (Quick Start)
+## 내보내기
 
-### 1. 개발 및 빌드 환경 요구사항
-* **Android Studio**: Ladybug (2024.2.1) 이상 권장
-* **JDK**: Version 21 이상 (Robolectric이 SDK 36 단위 시험에 Java 21을 요구)
-* **Android SDK**: Compile SDK 36 (API 36), Min SDK 24 이상
+`v<versionName>` 태그를 올리면 [`play-release.yml`](.github/workflows/play-release.yml)이 **승인 단계 없이**(2026-11-28 결정) 시험·서명·업로드까지 해서 Play 비공개 테스트(`alpha`)에 냅니다. 태그를 올리기 전에 `app/build.gradle.kts`의 `versionCode`·`versionName`과 `store-graphics/play-console-current/release-notes.txt`를 바꿔 main에 합칩니다. 올리지 않고 확인만 하려면 Actions에서 `dry_run`을 켭니다. 비밀값은 GitHub 환경 `play`에만 있습니다.
 
-### 2. 로컬 빌드 및 컴파일 방법
-프로젝트 저장소를 로컬 컴퓨터로 클론한 후, 다음 터미널 명령어들을 활용해 빌드와 컴파일을 진행할 수 있습니다.
-
-```bash
-# 1. 저장소 클론
-git clone https://github.com/jeiel85/retro-pixel-racer-android.git
-cd retro-pixel-racer-android
-
-# 2. 로컬 환경 변수 설정
-# 프로젝트 루트 디렉토리에 .env 파일을 생성하고 API 키를 설정합니다 (필요 시)
-echo "GEMINI_API_KEY=your_gemini_api_key" > .env
-
-# 3. Kotlin 소스코드 점검 및 컴파일
-./gradlew compileDebugKotlin
-
-# 4. 단위 테스트 실행
-./gradlew test
-
-# 5. 디버그용 APK 생성
-./gradlew assembleDebug
-```
-
----
-
-## 📦 구글 플레이 릴리즈 배포 태스크
-
-### Play 업로드는 CI에서 (기본 경로)
-
-Play 테스트 트랙 업로드는 GitHub Actions 워크플로 [`play-release.yml`](.github/workflows/play-release.yml)이 합니다.
-
-1. `app/build.gradle.kts`의 `versionCode`·`versionName`을 올리고, `store-graphics/play-console-current/release-notes.txt`의 `<ko-KR>`·`<en-US>` 블록을 이번 버전 내용으로 바꿔 main에 머지합니다.
-2. `v<versionName>` 태그(예: `v1.4`)를 push 합니다. 태그와 `versionName`이 다르면 워크플로가 멈춥니다.
-3. 태그가 올라오면 승인 없이(2026-11-28 사용자 결정) 바로 단위 시험 → Play 업로드 키로 서명한 AAB 빌드 → 업로드 인증서 SHA-256 고정 확인 → 이 앱이 쓰는 테스트 트랙(현재 `alpha`) 업로드 → 트랙 상태 확인 순으로 진행합니다. 트랙이 여러 개가 되면 워크플로의 `TRACKS`에 추가합니다(첫 트랙에 AAB를 올리고 나머지에는 같은 versionCode를 붙입니다). 프로덕션에는 올리지 않습니다.
-4. 올리지 않고 확인만 하려면 Actions → Play release → Run workflow에서 `version`을 넣고 `dry_run`을 켭니다.
-
-- 비밀값(업로드 키스토어 base64·비밀번호·별칭·Play 서비스 계정 키)은 GitHub 환경 `play`의 Secrets에만 있고, 그 환경은 main 브랜치와 `v*` 태그에서만 쓸 수 있습니다.
-- 이 저장소에는 다른 릴리스 워크플로가 없어서 태그 하나에 워크플로가 한 번만 돕니다.
-- **CI로 올린 버전을 아래 로컬 태스크 산출물로 Play Console에 다시 올리지 않습니다**(같은 versionCode는 Play가 거부합니다). 로컬 태스크는 CI를 쓸 수 없을 때의 대체 경로입니다.
-
-### 로컬 배포본 만들기 (대체 경로)
-
-본 프로젝트에는 플레이 스토어 배포본 생성을 완벽히 자동화하기 위해 **커스텀 Gradle 태스크**가 구축되어 있습니다.
-
-```bash
-# 플레이 스토어 배포용 Signed AAB 빌드 및 데스크톱 배포 자동화 실행
-./gradlew :app:exportReleaseToDesktop
-```
-
-#### 💎 배포 태스크 동작 원리
-1. **R8 최적화 컴파일**: 릴리즈 최적화와 난독화 코드를 R8 엔진을 통해 컴파일하여 바이너리 용량을 50% 이상 극도로 축소합니다.
-2. **배포 서명 연동**: 로컬 `debug.keystore` 또는 환경 변수 기반 릴리즈 서명키를 바이너리에 탑재합니다.
-3. **데스크톱 배포본 내보내기**: 빌드가 완료되면 사용자 바탕화면에 **`Build` 폴더(`C:\Users\jeiel\Desktop\Build`)**를 생성하고, 그 안에 아래 두 에셋을 단일 폴더로 묶어 깔끔하게 내보냅니다.
-   * `RetroPixelRacer-v{versionName}-vc{versionCode}.aab` (심사용 AAB 번들)
-   * `RetroPixelRacer-v{versionName}-vc{versionCode}-release-notes.txt` (BCP-47 형식 한글 `<ko-KR>` 및 영문 `<en-US>` 통합 출시 노트)
-
----
-
-## 🔒 개인정보 처리 개요 (Privacy Policy)
-**Retro Pixel Racer**는 완전한 **로컬-퍼스트(Local-First) 오프라인 모바일 게임**입니다. 어떠한 네트워크 위치 정보 수집, 유저 트래킹, 제3자 분석 SDK 모듈도 포함되어 있지 않으며, 기기 내부 샌드박스 보안 규칙을 준수합니다. 상세 내용은 [Privacy Policy](https://jeiel85.github.io/retro-pixel-racer-android/privacy.html)를 참고해 주세요.
+광고는 Google의 시험용 ID라 수익이 없고, `remove_ads` 상품은 아직 등록하지 않았습니다. 진짜로 켜기 전에 할 일은 [BACKLOG.md](BACKLOG.md)에 있습니다.
