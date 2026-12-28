@@ -1,5 +1,6 @@
 <ko-KR>
-- 앞으로 탈것이나 라운드가 늘어도 코인과 기록이 그대로 남게 저장 방식을 고쳤습니다.
+- 저장이 망가져도 마지막으로 읽힌 기록으로 되살립니다. 앞으로 탈것이나 라운드가 늘어도 기록이 그대로 남습니다.
+- 오래된 광고는 새것으로 바꾸고, 연결이 없을 때는 광고를 덜 자주 묻습니다.
 - 게임을 처음부터 다시 만들었습니다.
 - 백 대가 달리는 국도에서 꼴찌로 시작해 1위까지 올라갑니다.
 - 앞차 뒤에서 바람을 모았다가 부딪히기 직전에 빠지면 튀어나가고, 받은 차가 다른 차를 또 받습니다.
@@ -8,10 +9,11 @@
 </ko-KR>
 
 <en-US>
-- Your coins and records now stay when later versions add cars or rounds.
+- A damaged save is restored, and progress stays when cars or rounds are added.
+- Old ads are replaced; fewer ad requests while offline.
 - The game has been rebuilt from scratch.
 - Start last of a hundred cars and fight up to first.
 - Gather the wind behind a car, pull out just before you hit it, and send the others flying into each other.
-- 10 rounds in 5 leagues, 14 parts to fit during a race, 8 cars, and a new race every day.
+- 10 rounds in 5 leagues, 14 parts, 8 cars, and a new race every day.
 - Your coins carry over, including what you spent on upgrades and tracks.
 </en-US>

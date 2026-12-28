@@ -20,6 +20,8 @@ class Save(line: String = "") {
     var daily = 0; private set
     var moved = false; private set
 
+    /** Whether the line could be read. (If not, this is a new save.) */
+    var whole = false; private set
     init { read(line) }
     private fun read(line: String) {
         val p = line.split(";"); if (p.size != 11 || p[0] != "3") return
@@ -28,7 +30,7 @@ class Save(line: String = "") {
         // (All or nothing: a line that makes no sense is not half believed.)
         if (w.any { it < 0 } || w[3] >= own.size || (w[3] != 0 && o[w[3]] == 0)) return
         coins = w[0]; races = w[1]; chain = w[2]; ride = w[3]; day = w[4]; daily = w[5]; moved = w[6] == 1
-        g.forEachIndexed { i, v -> gear[i] = v }; o.forEachIndexed { i, v -> if (v == 1) own[i] = 1 }; r.forEachIndexed { i, v -> places[i] = v }
+        g.forEachIndexed { i, v -> gear[i] = v }; o.forEachIndexed { i, v -> if (v == 1) own[i] = 1 }; r.forEachIndexed { i, v -> places[i] = v }; whole = true
     }
     val line get() = "3;$coins;$races;$chain;${gear.joinToString(",")};${own.joinToString(",")};$ride;${places.toList().chunked(Season.ROUNDS.size).joinToString("/") { it.joinToString(",") }};$day;$daily;${if (moved) 1 else 0}"
 
@@ -59,6 +61,8 @@ class Save(line: String = "") {
 
     companion object {
         const val PASS = 10
+        /** The save in `line`; or, if that cannot be read, the one in `safe`, which is the last line that could be. */
+        fun of(line: String, safe: String) = Save(line).let { if (it.whole) it else Save(safe) }
         /** How 2.0.0 wrote the places: all of them in one row, ten rounds to a league, five leagues. */
         private const val ROW = 10
         private const val ROWS = 5

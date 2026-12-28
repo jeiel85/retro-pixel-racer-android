@@ -71,6 +71,9 @@ def kept(name): m = re.search(rf'name="{name}">([^<]*)<', sh(f"run-as {PKG} cat 
 def crashed(): return re.search(r"FATAL EXCEPTION.*|signal \d+ \(SIG.*|ANR in com\.jeiel85.*", adb("logcat", "-d", "-b", "main,crash,system", "-t", "3000"))
 def start(*extra): sh(f"am start -W -n {PKG}/{APP}.MainActivity " + " ".join(extra))
 def back(): sh("input keyevent 4")
+def restart(between=lambda: None):
+    """Ends the game, does something, and opens it again until its title is up. (What the game said before is forgotten: else the title of before would do.)"""
+    sh(f"am force-stop {PKG}"); between(); time.sleep(1); lines.clear(); start(); screen("TITLE NONE", 90)
 
 adb("logcat", "-c"); threading.Thread(target=listen, daemon=True).start()
 EMULATOR = "sdk" in sh("getprop ro.product.model").lower()
@@ -83,6 +86,29 @@ if EMULATOR:
 size = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]; W, H = map(int, size)
 if PART != "release": adb("uninstall", PKG, ok=False); adb("install", "-r", "-g", DEBUG, wait=240); start("--ei seed 11"); screen("TITLE NONE", 60); clear(); shot("title")
 
+def race(*over, wait=600):
+    """Takes a part whenever some are offered, until one of these screens is up; how many were taken. (How long a race is hangs on how fast the machine draws: an emulator may show five pictures a second.)"""
+    n = 0; end = time.time() + wait
+    while last("screen").removeprefix("screen ") not in over:
+        if time.time() > end: fail(f"the race is not over after {wait} s: {last('run')}")
+        if last("screen") == "screen RACE PICK":
+            time.sleep(.8)
+            if not (OUT / "pick0.png").exists(): shot("pick0")
+            press(next(n for n in places() if n.startswith("part "))); screen("RACE NONE", 15); n += 1; say(f"through: {last('run')}")
+        elif last("screen") == "screen RACE PAUSE": press("resume"); time.sleep(.5)   # (coming back from an ad finds it paused)
+        time.sleep(.3)
+    return n
+def watched(button):
+    """Presses a button that shows an ad (Google's test ad), watches it and closes it. Whether the reward was earned."""
+    press(button); until("the ad", lambda: last("ads reward shown") or last("ads reward closed"), 20); say("an ad is up"); time.sleep(4); shot("ad"); end = time.time() + 75
+    while time.time() < end and not last("ads reward closed"):
+        if last("ads reward earned"):
+            b = next((b for w, b in nodes() if re.search("close|skip|닫기|dismiss", w, re.I)), None)
+            if b: middle(b)
+            else: back()
+        time.sleep(2)
+    until("the ad to be closed", lambda: last("ads reward closed"), 5); say(last("ads reward closed")); return last("ads reward closed").endswith("true")
+
 def game():
     press("garage"); screen("GARAGE NONE"); time.sleep(.8); shot("garage"); press("after"); time.sleep(.5); shot("garage2"); back(); screen("TITLE NONE")
     press("settings"); screen("TITLE SETTINGS"); shot("settings"); press("sound"); until("sound off", lambda: kept("sound") == "off", 8); press("sound"); until("sound on", lambda: kept("sound") == "on", 8)
@@ -93,35 +119,26 @@ def game():
     sh("input keyevent 3"); time.sleep(1.5); start(); until("the game to be in front again", lambda: APP in sh("dumpsys window | grep mCurrentFocus", ok=False), 20); time.sleep(2); screen("RACE PAUSE", 15); press("resume"); screen("RACE NONE"); say("pausing, leaving and coming back work")
     # Held, the car is on the gas and goes where the finger is drawn.
     x = run()["x"]; swipe(.3, .6, 900); until("the car to go right", lambda: run()["x"] > x + 1, 10); say(last("run")); x = run()["x"]; swipe(.7, .3, 900); until("the car to go left", lambda: run()["x"] < x - 1, 10); say(f"steering works: {last('run')}"); shot("steered")
-    drive(True); picks = 0; revived = False; end = time.time() + 260
-    while time.time() < end:
-        s = last("screen")
-        if s == "screen RACE PICK": time.sleep(.8); shot(f"pick{picks}") if picks < 1 else None; press(next(n for n in places() if n.startswith("part "))); screen("RACE NONE", 15); picks += 1; say(f"through: {last('run')}")
-        elif s == "screen RACE LOST": break
-        elif s == "screen RACE RESULT": break
-        time.sleep(.3)
-    say(f"{last('screen')} after {picks} parts, {last('run')}")
-    # Going on for an ad, if one came (that is up to the network): the test ad is watched, closed, and the race goes on.
+    drive(True); picks = race("RACE LOST", "RACE RESULT"); say(f"{last('screen')} after {picks} parts, {last('run')}")
+    # Going on for an ad, if the race was lost and an ad came (that is up to the network): the race goes on.
     if last("screen") == "screen RACE LOST":
-        shot("lost"); press("revive"); until("the ad", lambda: last("ads reward shown") or last("ads reward closed"), 20); say("an ad is up"); time.sleep(4); shot("ad"); end = time.time() + 75
-        while time.time() < end and not last("ads reward closed"):
-            if last("ads reward earned"):
-                b = next((b for w, b in nodes() if re.search("close|skip|닫기|dismiss", w, re.I)), None)
-                if b: middle(b)
-                else: back()
-            time.sleep(2)
-        until("the ad to be closed", lambda: last("ads reward closed"), 5); say(last("ads reward closed"))
-        if last("ads reward closed").endswith("true"):
-            until("the race to go on", lambda: last("screen") != "screen RACE LOST", 15); shot("revived"); end = time.time() + 120
-            if last("screen") == "screen RACE PAUSE": press("resume")
-            while time.time() < end and last("screen") != "screen RACE RESULT":
-                if last("screen") == "screen RACE PICK": time.sleep(.8); press(next(n for n in places() if n.startswith("part ")))
-                time.sleep(.5)
+        shot("lost")
+        if watched("revive"):
+            until("the race to go on", lambda: last("screen") != "screen RACE LOST", 15); shot("revived"); race("RACE RESULT")
         else: screen("RACE LOST", 15); press("end")
-    screen("RACE RESULT", 60); time.sleep(2.5); shot("result"); save = kept("save"); say(f"kept: {save}"); assert save and save.startswith("3;") and int(save.split(";")[1]) > 0 and int(save.split(";")[2]) == 1, save
+    screen("RACE RESULT", 60); time.sleep(2.5); shot("result")
+    # Twice the coins for an ad, if none was watched yet and one is there.
+    if not last("ads reward closed") and "double" in places():
+        had = int(kept("save").split(";")[1])
+        if watched("double"): until("twice the coins", lambda: int(kept("save").split(";")[1]) > had, 15); say(f"coins {had} -> {kept('save').split(';')[1]}")
+        time.sleep(1)
+    save = kept("save"); say(f"kept: {save}"); assert save and save.startswith("3;") and int(save.split(";")[1]) > 0 and int(save.split(";")[2]) == 1, save
     press("retry"); screen("RACE NONE", 30); until("a new race", lambda: run()["phase"] in ("GRID", "RUN") and run()["thrown"] < 9, 20); back(); screen("RACE PAUSE"); press("quit"); screen("TITLE NONE", 20)
     press("daily"); screen("RACE NONE", 20); time.sleep(4); shot("daily"); back(); screen("RACE PAUSE"); press("quit"); screen("TITLE NONE", 20)
-    sh(f"am force-stop {PKG}"); start(); screen("TITLE NONE", 60); assert kept("save") == save, (kept("save"), save); say("the race again, the race of the day, and what is kept after a restart are right")
+    restart(); assert kept("save") == kept("safe") == save, (kept("save"), kept("safe"), save); say("the race again, the race of the day, and what is kept after a restart are right")
+    # A save that cannot be read is made good from the last one that could be.
+    def tear(): sh(f"""run-as {PKG} sed -i 's|name="save">[^<]*<|name="save">torn<|' shared_prefs/racer.xml"""); assert kept("save") == "torn", kept("save")
+    restart(tear); until("the save to be made good", lambda: kept("save") == save, 10); say("a broken save is made good")
     if (c := crashed()): fail(c[0])
     sh(f"am force-stop {PKG}")
 
