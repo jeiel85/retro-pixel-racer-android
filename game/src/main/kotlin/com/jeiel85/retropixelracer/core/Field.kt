@@ -74,7 +74,7 @@ object Season {
     )
     const val LEAGUES = 5
     val TOTAL = ROUNDS.size * LEAGUES
-    fun course(round: Int): Course = ROUNDS[round % ROUNDS.size].let { val up = round / ROUNDS.size; if (up == 0) it else Course(it.theme, it.pace + up * 2.6f, it.bends, it.weavers + up * .03f, it.blockers + up * .03f, it.brakers + up * .03f, it.trucks + up * .01f, it.grip) }
+    fun course(round: Int): Course = ROUNDS[round % ROUNDS.size].let { val up = round / ROUNDS.size; if (up == 0) it else Course(it.theme, it.pace + up * 1.4f, it.bends, it.weavers + up * .03f, it.blockers + up * .03f, it.brakers + up * .03f, it.trucks + up * .01f, it.grip) }
     /** The race of one day (days since 1970): the same for everybody, in a car lent for it. */
     fun daily(day: Int): Daily { val r = Random(day * 7919 + 11); val ride = Garage.RIDES[1 + r.nextInt(Garage.RIDES.size - 1)]; val round = r.nextInt(2, ROUNDS.size); return Daily(round, ROUNDS[round], ride, r.nextInt(1, 1 shl 28)) }
     class Daily(val round: Int, val course: Course, val ride: Ride, val seed: Int)
@@ -109,7 +109,7 @@ class Road(seed: Int, private val bends: Float) {
 fun lineUp(course: Course, seed: Int): Array<Car> {
     val r = Random(seed); val cars = Array(Rules.FIELD - 1) { Car(it) }
     var s = 32f; var left = Rules.FIELD - 2 // (from the last one forward)
-    var first = true
+    var first = true; val behind = arrayOfNulls<Car>(3)
     while (left >= 1) {
         // A pack: rows of one or two cars, never three abreast, so that there is always a way through.
         val size = minOf(left, if (first) 4 else r.nextInt(5, 13)); val speed = r.nextFloat() * 1.2f - .6f
@@ -123,6 +123,8 @@ fun lineUp(course: Course, seed: Int): Array<Car> {
                 val top = 1f - left / 98f // 0 at the back, 1 in front
                 c.cruise = Rules.FIELD_SLOW + course.pace + top * Rules.FIELD_RISE + speed
                 dress(c, course, r, top); left--; n++
+                // (A truck is long: whoever stands in the same lane as another, further back, gives it room.)
+                behind[l + 1]?.let { b -> val more = b.s + (b.long + c.long) / 2 + .8f - c.s; if (more > 0) { c.s += more; s += more } }; behind[l + 1] = c
                 if (left < 1) break
             }
             if (left < 1) break

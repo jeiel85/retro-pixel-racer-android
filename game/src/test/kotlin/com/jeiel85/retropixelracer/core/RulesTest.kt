@@ -22,8 +22,8 @@ class RulesTest {
         val a = races(Bot.NOVICE, 0, 40); assertTrue("${a.count { it.sector >= 1 }}", a.count { it.sector >= 1 } >= 24); assertTrue(races(Bot.SKILLED, 0, 40).won() >= 20)
     }
     @Test fun `later rounds are harder, and what is bought makes up for it`() {
-        val early = races(Bot.OKAY, 0); val late = races(Bot.OKAY, 7); assertTrue("${early.rank()} ${late.rank()}", late.rank() > early.rank() + 5)
-        val bought = races(Bot.OKAY, 7, tune = Tune(6, 6, 6, 6)); assertTrue("${late.rank()} ${bought.rank()}", bought.rank() < late.rank() - 5)
+        // (Counted by wins: in the later rounds the first one is out of reach, though not the next few, so that places alone would tell little.)
+        val early = races(Bot.OKAY, 0, 40).won(); val late = races(Bot.OKAY, 7, 40).won(); val bought = races(Bot.OKAY, 7, 40, tune = Tune(6, 6, 6, 6)).won(); assertTrue("$early $late $bought", late < early - 8 && bought > late + 8)
     }
     @Test fun `the same seed is the same race`() {
         val a = play(Bot.SKILLED, 2, 77); val b = play(Bot.SKILLED, 2, 77); assertEquals(listOf<Any>(a.phase, a.rank, a.time, a.money, a.thrown), listOf<Any>(b.phase, b.rank, b.time, b.money, b.thrown))
@@ -51,8 +51,8 @@ class RulesTest {
         assertNotEquals(r.offers(0), r.offers(1))
     }
     @Test fun `a race goes on once, and only once`() {
-        for (seed in 1..60) { val r = Race(Season.course(9), Garage.RIDES[0], Tune(), seed); while (r.phase <= Phase.RUN) { r.gas = true; r.step(); r.events.clear() }
-            assertTrue(r.phase == Phase.CUT || r.phase == Phase.WRECK); assertTrue(r.canRevive); r.revive(); assertEquals(Phase.RUN, r.phase); assertTrue(r.left > 0 && r.body > 0); while (r.phase == Phase.RUN) { r.step(); r.events.clear() }; if (r.phase == Phase.CUT || r.phase == Phase.WRECK) { assertFalse(r.canRevive); r.revive(); assertNotEquals(Phase.RUN, r.phase) } }
+        for (seed in 1..60) { val r = Race(Season.course(9), Garage.RIDES[0], Tune(), seed); while (r.phase <= Phase.PICK) { if (r.phase == Phase.PICK) r.take(null); r.gas = true; r.step(); r.events.clear() }
+            assertTrue(r.phase == Phase.CUT || r.phase == Phase.WRECK); assertTrue(r.canRevive); r.revive(); assertEquals(Phase.RUN, r.phase); assertTrue(r.left > 0 && r.body > 0); while (r.phase <= Phase.PICK) { if (r.phase == Phase.PICK) r.take(null); r.step(); r.events.clear() }; if (r.phase == Phase.CUT || r.phase == Phase.WRECK) { assertFalse(r.canRevive); r.revive(); assertNotEquals(Phase.RUN, r.phase) } }
     }
     @Test fun `cuts get narrower`() { for (c in listOf(Rules.CUTS, Rules.FIRST_CUTS)) assertEquals(c.toList(), c.sortedDescending()); assertTrue(Rules.CUTS.indices.all { Rules.FIRST_CUTS[it] >= Rules.CUTS[it] }) }
 }
