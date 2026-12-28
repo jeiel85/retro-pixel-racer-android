@@ -1,5 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-
-    <style name="Theme.MyApplication" parent="android:Theme.DeviceDefault.NoActionBar" />
+  <!-- The dark of the studio's mark (Game.logo): what the system shows while the game starts runs into it without a white flash. -->
+  <style name="AppTheme" parent="android:Theme.Material.NoActionBar"><item name="android:windowBackground">#1C1A2A</item></style>
 </resources>
