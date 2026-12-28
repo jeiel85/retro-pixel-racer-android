@@ -50,8 +50,8 @@ class Save(line: String = "") {
 
     /** A race is over. `through`: it was driven to its last gate. Says whether the place is better than any before in this round. */
     fun note(round: Int, rank: Int, through: Boolean, longest: Int): Boolean { races++; chain = maxOf(chain, longest); if (!through) return false; val before = places[round]; if (before == 0 || rank < before) places[round] = rank; return before == 0 || rank < before }
-    /** The race of the day. */
-    fun note(today: Int, rank: Int, longest: Int): Boolean { races++; chain = maxOf(chain, longest); val better = day != today || daily == 0 || rank < daily; if (better) { day = today; daily = rank }; return better }
+    /** The race of the day: like a round, only a race driven to its end leaves a place. */
+    fun noteDay(today: Int, rank: Int, through: Boolean, longest: Int): Boolean { races++; chain = maxOf(chain, longest); if (!through) return false; val better = day != today || daily == 0 || rank < daily; if (better) { day = today; daily = rank }; return better }
     fun today(now: Int) = if (day == now) daily else 0
     /** What a player of the old game had is given once. */
     fun move(coins: Int) { if (moved) return; moved = true; earn(coins) }

@@ -146,7 +146,7 @@ class Game(private val host: Host) : ApplicationAdapter() {
     private fun take(p: Part?) { val u = run ?: return; ears.sound("part", .9f); u.race.take(p); ease = .25f; rest = 0f; open(Over.NONE) }
     private fun revive() { val u = run ?: return; u.race.revive(); u.scene.grey0 = 0f; ease = .3f; open(Over.NONE) }
     private fun finish(u: Run) {
-        val r = u.race; val whole = r.phase == Phase.WON || r.phase == Phase.DONE; val rank = if (whole) r.rank else r.rank; before = save.coins; record = if (u.round < 0) save.note(host.today, rank, r.longest) && whole else save.note(u.round, rank, whole, r.longest)
+        val r = u.race; val whole = r.phase == Phase.WON || r.phase == Phase.DONE; before = save.coins; record = if (u.round < 0) save.noteDay(host.today, r.rank, whole, r.longest) else save.note(u.round, r.rank, whole, r.longest)
         save.earn(r.money); keep(); host.trade.finished(); result = 0f; counted = 0f; u.scene.grey0 = 0f; if (whole && u.scene.view != View.AFTER) { u.scene.view = View.AFTER; u.scene.swing(0f) }; u.scene.covered = true; open(Over.RESULT)
     }
 
