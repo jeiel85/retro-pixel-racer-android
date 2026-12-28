@@ -54,7 +54,9 @@ def gate(name, s, bg, fg):
             if (x + y) // 6 % 2 == 0: d.rectangle((x, y, x + 5, y + 5), CREAM + (255,)); d.rectangle((190 - x, y, 195 - x, y + 5), CREAM + (255,))
     ink(im, s, 32, 98, 17, fg); put(name, im)
 gate("start", "출발", INK, GOLD); gate("finish", "결승", INK, GOLD)
-for c in (90, 86, 74, 66, 54, 44, 30, 20): gate(f"cut{c}", f"{c}위", RED, CREAM)
+# (Every place that a race asks for, as Rules.kt has them.)
+import re; from pathlib import Path
+for c in sorted({int(n) for l in re.findall(r"CUTS = intArrayOf\(([\d, ]+)\)", (Path(__file__).resolve().parent.parent / "game/src/main/kotlin/com/jeiel85/retropixelracer/core/Rules.kt").read_text(encoding="utf-8")) for n in l.split(",")}, reverse=True): gate(f"cut{c}", f"{c}위", RED, CREAM)
 ATLAS.save("assets/gfx/signs.png", optimize=True)
 open("assets/gfx/signs.txt", "w").write("\n".join(PLACES) + "\n")
 print(len(PLACES), "signs, down to row", at[1] + at[2])
