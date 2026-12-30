@@ -1,10 +1,12 @@
-# Retro Pixel Racer
+# Retro Pixel Racer — 꼴찌에서 1위까지, 백 대가 달리는 픽셀 레이싱
 
 백 대가 달리는 국도에 맨 꼴찌로 들어가, 앞차 꽁무니에서 바람을 모았다가 튀어나가며 1위까지 올라가는 픽셀 레이싱입니다. 한 판은 1분 반 안팎입니다.
 
 - 패키지: `com.jeiel85.retropixelracer`(디버그는 `.debug`). Google Play 비공개 테스트에 올립니다. GitHub에는 소스만 있고 APK는 내지 않습니다.
 - 1.5까지는 Compose로 그린 네온 풍 2D 레이싱이었습니다. 2.0.0에서 규칙·그림·소리·엔진을 모두 새로 만들었습니다([docs/DECISIONS.md](docs/DECISIONS.md)). 1.5의 코인은 한 번 이어받습니다.
 - 이 저장소는 개발 과정을 보여 주려고 공개한 것이며 오픈소스가 아닙니다([LICENSE](LICENSE)).
+
+**[소개 페이지](https://jeiel85.github.io/retro-pixel-racer-android/)** · [개인정보처리방침](https://jeiel85.github.io/retro-pixel-racer-android/privacy.html)
 
 ![화면](docs/screens.png)
 
